@@ -34,6 +34,16 @@ for pass in 1 2 3 4; do
   [ "$copied" = 0 ] && break
 done
 
+# MSYS2's SDL2 is sdl2-compat, which loads SDL3.dll at run time (not an import).
+if [ -f "$PKG/SDL2.dll" ] && [ -f "$PREFIX_BIN/SDL3.dll" ] && [ ! -f "$PKG/SDL3.dll" ]; then
+  cp "$PREFIX_BIN/SDL3.dll" "$PKG/SDL3.dll"
+  echo "  + SDL3.dll (sdl2-compat backend)"
+fi
+if [ -f "$PREFIX_BIN/SDL3.dll" ] && [ ! -f "$PKG/SDL3.dll" ] && grep -aq "sdl2-compat" "$PKG"/xsystem35.exe 2>/dev/null; then
+  cp "$PREFIX_BIN/SDL3.dll" "$PKG/SDL3.dll"
+  echo "  + SDL3.dll (statically linked sdl2-compat)"
+fi
+
 # Fail if an import cannot be found at all.
 if ntldd -R "$PKG"/*.exe 2>/dev/null | grep -i "not found" | grep -viE "^[[:space:]]*(api|ext)-ms-win-"; then
   echo "error: unresolved DLL imports (see above)" >&2

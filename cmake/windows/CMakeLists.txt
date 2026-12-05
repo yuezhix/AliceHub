@@ -70,6 +70,9 @@ set(ENABLE_PORTMIDI OFF CACHE BOOL "xsystem35 uses TinySoundFont on AliceHub" FO
 set(CGLM_SHARED OFF CACHE BOOL "Build cglm as a static library" FORCE)
 set(CGLM_STATIC ON CACHE BOOL "Build cglm as a static library" FORCE)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build fetched third-party dependencies statically" FORCE)
+# xsystem35 links its dependencies statically on Windows (-static); make every
+# find_package(ZLIB) agree so libz.a and libz.dll.a are never mixed.
+set(ZLIB_USE_STATIC_LIBS ON)
 
 set(ALICEHUB_APP_VERSION "" CACHE STRING "AliceHub application version string")
 if(NOT ALICEHUB_APP_VERSION)

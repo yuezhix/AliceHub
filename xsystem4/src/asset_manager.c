@@ -25,7 +25,10 @@
 #include <stdatomic.h>
 #include <zlib.h>
 #ifdef _WIN32
+/* Only SRWLOCK is needed; keep wingdi's Rectangle()/FW_* out of the way. */
+#define NOGDI
 #include <windows.h>
+#undef NOGDI
 #else
 #include <pthread.h>
 #endif

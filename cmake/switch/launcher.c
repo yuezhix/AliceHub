@@ -140,13 +140,13 @@ static void picker_draw(Picker *picker, char **names, size_t count, size_t selec
         picker_panel(picker, 615, 308, 50, 29, 6, PRIMARY);
         picker_label(picker, 484, 408, 900, 32, INK, "Your library is empty");
         picker_label(picker, 398, 447, 1080, 22, MUTED, "Copy each game into its own folder here:");
-        picker_panel(picker, 288, 471, 704, 54, 15, VARIANT);
+        picker_panel(picker, 288, 471, 704, 54, 15, SURFACE_VARIANT);
         picker_label(picker, 316, 505, 960, 21, PRIMARY, GAMES);
     }
     picker_panel(picker, 0, 628, PICKER_WIDTH, 1, 0, OUTLINE);
     picker_panel(picker, 0, 629, PICKER_WIDTH, 91, 0, SURFACE);
     if (count) {
-        picker_panel(picker, 64, 652, 92, 34, 17, VARIANT);
+        picker_panel(picker, 64, 652, 92, 34, 17, SURFACE_VARIANT);
         picker_label(picker, 78, 676, 150, 18, INK, "D-pad");
         picker_label(picker, 170, 676, 450, 21, MUTED, "Browse games");
         picker_hint(picker, 930, "A", error ? "Dismiss" : "Start", true);
@@ -160,7 +160,7 @@ static void picker_draw(Picker *picker, char **names, size_t count, size_t selec
                 row[x] = (row[x] & 0xf7de) >> 1;
         }
         picker_panel(picker, 222, 242, 836, 286, 23, OUTLINE);
-        picker_panel(picker, 224, 244, 832, 282, 21, VARIANT);
+        picker_panel(picker, 224, 244, 832, 282, 21, SURFACE_VARIANT);
         picker_panel(picker, 258, 274, 43, 43, 14, 0x3A2A0A);
         picker_label(picker, 274, 306, 295, 27, WARN, "!");
         picker_label(picker, 318, 305, 1022, 28, WARN, "Unable to start game");

@@ -231,8 +231,12 @@ elseif (ALICEHUB_LINUX)
     ../../cmake/switch/hub/runtime_capture.c
     ../../cmake/switch/hub/controller_profile.c
     ../../cmake/switch/hub/controller_runtime.c
-    ../../cmake/switch/hub/model.c
-    ../../cmake/switch/hub/platform_linux.c)
+    ../../cmake/switch/hub/model.c)
+  if (WIN32)
+    target_sources(xsystem35 PRIVATE ../../cmake/switch/hub/platform_windows.c)
+  else()
+    target_sources(xsystem35 PRIVATE ../../cmake/switch/hub/platform_linux.c)
+  endif()
   target_include_directories(xsystem35 PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/switch"

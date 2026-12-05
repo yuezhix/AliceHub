@@ -53,7 +53,7 @@ typedef struct {
 
 enum {
     INK = 0xECEEF4, MUTED = 0xA4AAB8, PRIMARY = 0xA9B6FF,
-    ON_PRIMARY = 0x0F1A5C, SURFACE = 0x181B21, VARIANT = 0x242832,
+    ON_PRIMARY = 0x0F1A5C, SURFACE = 0x181B21, SURFACE_VARIANT = 0x242832,
     CHIP = 0x2B3568, OUTLINE = 0x383F4F, WARN = 0xFFCB6B,
 };
 
@@ -595,7 +595,7 @@ static inline void picker_placeholder(Picker *picker, int x, int y, const char *
 
 static inline void picker_hint(Picker *picker, int x, const char *key, const char *label, bool accent)
 {
-    picker_panel(picker, x, 652, 34, 34, 17, accent ? PRIMARY : VARIANT);
+    picker_panel(picker, x, 652, 34, 34, 17, accent ? PRIMARY : SURFACE_VARIANT);
     picker_label(picker, x + 10, 676, x + 32, 18, accent ? ON_PRIMARY : INK, key);
     picker_label(picker, x + 44, 676, x + 240, 21, INK, label);
 }

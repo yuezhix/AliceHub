@@ -276,6 +276,12 @@ bool hub_save_recover(const char *destination)
         errno = ENAMETOOLONG;
         return false;
     }
+#ifdef _WIN32
+    if (parent[0] && parent[1] == ':' && !parent[2]) {
+        parent[2] = '/'; /* "C:" means the current directory of drive C */
+        parent[3] = '\0';
+    }
+#endif
     DIR *dir = opendir(*parent ? parent : "/");
     if (!dir)
         return errno == ENOENT;

@@ -628,7 +628,7 @@ static void draw_frame_contents(HubApp *app)
                 *pixel = (*pixel & 0xf7de) >> 1;
             }
         picker_panel(p, 222, 242, 836, 240, 22, OUTLINE);
-        picker_panel(p, 224, 244, 832, 236, 20, VARIANT);
+        picker_panel(p, 224, 244, 832, 236, 20, SURFACE_VARIANT);
         picker_label(p, 260, 308, 1020, 32, WARN, app->dialog_title);
         picker_label(p, 260, 365, 1020, 22, INK, app->dialog_detail);
         picker_panel(p, 260, 401, 164, 45, 16, PRIMARY);
@@ -826,7 +826,7 @@ bool hub_app_text_prompt_modal(HubApp *app, const char *header, const char *guid
                 *pixel = (*pixel & 0xf7de) >> 1;
             }
         picker_panel(p, 210, 198, 860, 294, 22, OUTLINE);
-        picker_panel(p, 212, 200, 856, 290, 20, VARIANT);
+        picker_panel(p, 212, 200, 856, 290, 20, SURFACE_VARIANT);
         picker_label(p, 246, 250, 1034, 30, INK, header && *header ? header : "Enter text");
         if (guide && *guide)
             picker_label(p, 246, 286, 1034, 19, MUTED, guide);

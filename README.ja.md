@@ -30,6 +30,7 @@
 | **iOS / iPadOS** | iOS 15+ · `arm64` | `*.ipa`（未署名・要サイドロード） | [SideStore / AltStore](https://store.000.moe/#sidestore)：`https://store.000.moe/altstore/source.json` |
 | **Nintendo Switch** | Homebrew（アプリモード推奨） | `*.zip`（4つの NRO を `/switch/` へ） | [HBAS](https://store.000.moe/#hbas)：`https://store.000.moe/hbas`（[`repos.json`](https://store.000.moe/hbas/repos.json)） |
 | **Linux** | Ubuntu 22.04+ / Debian 12+ / Arch / Fedora / Steam Deck · `x86_64`（glibc 2.35+） | `*.AppImage`（単一ファイルで直接実行） | [GitHub Releases](https://github.com/TomorrowX6/AliceHub/releases/latest) / [store.000.moe](https://store.000.moe/#linux) |
+| **Windows** | Windows 10 1903+ / 11 · `x64` · OpenGL 3.1 | `*.zip`（展開して `AliceHub.exe` を実行・ポータブル版） | [Actions → Build](https://github.com/TomorrowX6/AliceHub/actions/workflows/build.yml)（`AliceHub-windows-x64`） |
 
 - **F-Droid SHA-256 フィンガープリント**：`48620D9F64F02B26196550D138B7014D24B3C22C2C2DC168F0838ACC454ACDFA`
 - **Switch HBAS**：[`repos.json`](https://store.000.moe/hbas/repos.json) を SD カードの `/switch/appstore/.get/repos.json` へ配置するか、既存ファイルへリポジトリを追加してください。
@@ -85,6 +86,16 @@ export PATH="$DEVKITPRO/portlibs/switch/bin:$DEVKITPRO/devkitA64/bin:$DEVKITPRO/
 aarch64-none-elf-cmake -G Ninja -S cmake/switch -B build-switch -DCMAKE_BUILD_TYPE=Release
 cmake --build build-switch --parallel 2
 # 出力：build-switch/artifacts/*.nro
+```
+
+### Windows（x64 ポータブル zip）
+
+[MSYS2](https://www.msys2.org/) の **UCRT64** シェルでリポジトリのルートから実行します（CI は `windows-latest` + MSYS2 UCRT64）：
+
+```bash
+cmake/windows/build-windows.sh --install-deps   # 初回：ツールチェーンと依存ライブラリ
+cmake/windows/build-windows.sh                  # ビルドとパッケージ化
+# 出力：build-windows/AliceHub/（ポータブルフォルダー）と AliceHub-windows-x64.zip
 ```
 
 ### Linux AppImage

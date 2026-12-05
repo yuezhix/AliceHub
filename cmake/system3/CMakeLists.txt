@@ -6420,8 +6420,12 @@ elseif(ALICEHUB_LINUX)
     ../switch/hub/runtime_capture.c
     ../switch/hub/controller_profile.c
     ../switch/hub/controller_runtime.c
-    ../switch/hub/model.c
-    ../switch/hub/platform_linux.c)
+    ../switch/hub/model.c)
+  if(WIN32)
+    target_sources(system3 PRIVATE ../switch/hub/platform_windows.c)
+  else()
+    target_sources(system3 PRIVATE ../switch/hub/platform_linux.c)
+  endif()
   target_link_libraries(system3 PRIVATE ZLIB::ZLIB Threads::Threads m)
 else()
   add_executable(system3 "${src}/generic/nact_generic.cpp")

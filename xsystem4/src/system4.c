@@ -28,6 +28,7 @@
 #include <math.h>
 #include <limits.h>
 #include <stdatomic.h>
+#include <signal.h>
 #ifndef _WIN32
 #include <fcntl.h>
 #include <unistd.h>

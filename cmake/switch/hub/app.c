@@ -8,6 +8,10 @@
 #ifdef ALICEHUB_DESKTOP_UI
 #define PICKER_TRANSLATE(text) hub_ui_tr(text)
 #endif
+#ifdef ALICEHUB_WINDOWS
+bool hub_preferred_ui_font(char out[HUB_PATH_SIZE]);
+#define PICKER_PREFERRED_FONT(out) hub_preferred_ui_font(out)
+#endif
 #include "../picker_renderer.h"
 
 #include <curl/curl.h>

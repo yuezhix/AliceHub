@@ -1103,6 +1103,155 @@ static const char *optional_asset(char out[HUB_PATH_SIZE], const char *rel, cons
     return NULL;
 }
 
+/* ---- Fonts ------------------------------------------------------------
+ * Games and the Hub use the font Windows itself uses for "Microsoft YaHei",
+ * resolved through the registry (FontSubstitutes, then the per-user and
+ * machine font tables), so a user who remapped YaHei to another font gets
+ * that font. Falls back to msyh.ttc / simhei.ttf, then the bundled fonts. */
+#ifdef ALICEHUB_DESKTOP_UI
+int hub_game_font_mode(void);
+#else
+static int hub_game_font_mode(void) { return 0; }
+#endif
+
+static const wchar_t FONTS_KEY[] = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts";
+static const wchar_t SUBST_KEY[] = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\FontSubstitutes";
+
+static bool wide_to_utf8_path(const wchar_t *in, char out[HUB_PATH_SIZE])
+{
+    int n = WideCharToMultiByte(CP_UTF8, 0, in, -1, out, HUB_PATH_SIZE, NULL, NULL);
+    return n > 0 && access(out, R_OK) == 0;
+}
+
+static bool font_file_path(const wchar_t *data, char out[HUB_PATH_SIZE])
+{
+    wchar_t full[1024];
+    if (wcschr(data, L'\\') || wcschr(data, L':')) {
+        if (!ExpandEnvironmentStringsW(data, full, sizeof(full) / sizeof(*full)))
+            return false;
+    } else {
+        wchar_t windir[MAX_PATH];
+        UINT len = GetWindowsDirectoryW(windir, MAX_PATH);
+        if (!len || len >= MAX_PATH)
+            return false;
+        _snwprintf(full, sizeof(full) / sizeof(*full), L"%ls\\Fonts\\%ls", windir, data);
+        full[sizeof(full) / sizeof(*full) - 1] = 0;
+    }
+    return wide_to_utf8_path(full, out);
+}
+
+static bool font_ext_ok(const wchar_t *file)
+{
+    size_t n = wcslen(file);
+    if (n < 4)
+        return false;
+    const wchar_t *ext = file + n - 4;
+    return !_wcsicmp(ext, L".ttf") || !_wcsicmp(ext, L".ttc") || !_wcsicmp(ext, L".otf");
+}
+
+static bool weight_variant(const wchar_t *name)
+{
+    static const wchar_t *const words[] = {L"Bold", L"Light", L"Heavy", L"Black", L"Thin", L"Semibold"};
+    for (size_t i = 0; i < sizeof(words) / sizeof(*words); ++i)
+        if (wcsstr(name, words[i]))
+            return true;
+    return false;
+}
+
+/* Find the font file registered under a face name such as "Microsoft YaHei"
+ * (value names look like "Microsoft YaHei & Microsoft YaHei UI (TrueType)"). */
+static bool registered_font_file(const wchar_t *face, char out[HUB_PATH_SIZE])
+{
+    size_t face_len = wcslen(face);
+    HKEY roots[] = {HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+    for (int pass = 0; pass < 2; ++pass) {
+        for (size_t r = 0; r < 2; ++r) {
+            HKEY key;
+            if (RegOpenKeyExW(roots[r], FONTS_KEY, 0, KEY_READ, &key) != ERROR_SUCCESS)
+                continue;
+            bool ok = false;
+            for (DWORD i = 0; !ok; ++i) {
+                wchar_t name[512], data[1024];
+                DWORD name_len = sizeof(name) / sizeof(*name);
+                DWORD data_size = sizeof(data) - sizeof(wchar_t), type = 0;
+                LONG rc = RegEnumValueW(key, i, name, &name_len, NULL, &type, (BYTE *)data, &data_size);
+                if (rc == ERROR_NO_MORE_ITEMS)
+                    break;
+                if (rc != ERROR_SUCCESS || (type != REG_SZ && type != REG_EXPAND_SZ))
+                    continue;
+                data[data_size / sizeof(wchar_t)] = 0;
+                if (_wcsnicmp(name, face, face_len) || !font_ext_ok(data))
+                    continue;
+                wchar_t next = name[face_len];
+                if (next != 0 && next != L' ' && next != L'&' && next != L'(')
+                    continue;
+                /* First pass: regular weight only. */
+                if (pass == 0 && weight_variant(name + face_len))
+                    continue;
+                ok = font_file_path(data, out);
+            }
+            RegCloseKey(key);
+            if (ok)
+                return true;
+        }
+    }
+    return false;
+}
+
+static bool substituted_face(const wchar_t *face, wchar_t *out, DWORD out_chars)
+{
+    HKEY key;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, SUBST_KEY, 0, KEY_READ, &key) != ERROR_SUCCESS)
+        return false;
+    DWORD size = (out_chars - 1) * sizeof(wchar_t), type = 0;
+    LONG rc = RegQueryValueExW(key, face, NULL, &type, (BYTE *)out, &size);
+    RegCloseKey(key);
+    if (rc != ERROR_SUCCESS || type != REG_SZ)
+        return false;
+    out[size / sizeof(wchar_t)] = 0;
+    wchar_t *comma = wcschr(out, L',');
+    if (comma)
+        *comma = 0;
+    return out[0] != 0;
+}
+
+static bool find_system_ui_font(char out[HUB_PATH_SIZE])
+{
+    static int state; /* 0 unknown, 1 found, 2 missing */
+    static char cached[HUB_PATH_SIZE];
+    if (state == 0) {
+        static const wchar_t *const faces[] = {L"Microsoft YaHei", L"Microsoft YaHei UI", L"\x5fae\x8f6f\x96c5\x9ed1"};
+        bool ok = false;
+        for (size_t i = 0; !ok && i < sizeof(faces) / sizeof(*faces); ++i) {
+            wchar_t sub[256];
+            if (substituted_face(faces[i], sub, sizeof(sub) / sizeof(*sub)) && _wcsicmp(sub, faces[i]))
+                ok = registered_font_file(sub, cached);
+        }
+        if (!ok)
+            ok = registered_font_file(L"Microsoft YaHei", cached);
+        static const wchar_t *const files[] = {L"msyh.ttc", L"msyh.ttf", L"simhei.ttf"};
+        for (size_t i = 0; !ok && i < sizeof(files) / sizeof(*files); ++i)
+            ok = font_file_path(files[i], cached);
+        state = ok ? 1 : 2;
+    }
+    if (state == 1)
+        snprintf(out, HUB_PATH_SIZE, "%s", cached);
+    return state == 1;
+}
+
+/* Mode 0 = system font (resolved YaHei), 1 = bundled fonts only. */
+static const char *preferred_cjk_font(char out[HUB_PATH_SIZE])
+{
+    if (hub_game_font_mode() == 1)
+        return NULL;
+    return find_system_ui_font(out) ? out : NULL;
+}
+
+bool hub_preferred_ui_font(char out[HUB_PATH_SIZE])
+{
+    return preferred_cjk_font(out) != NULL;
+}
+
 bool hub_launch_game(HubApp *app, const HubGame *game, char error[160])
 {
     error[0] = '\0';
@@ -1156,6 +1305,9 @@ bool hub_launch_game(HubApp *app, const HubGame *game, char error[160])
         ? resolve_xsystem35_modifier_game(game_dir, mod_game_buf) : NULL;
 
     const char *asset_dir = hub_asset_base_dir();
+    char cjk_font_buf[HUB_PATH_SIZE];
+    const char *cjk_font = preferred_cjk_font(cjk_font_buf);
+    const char *cjk_fallback = cjk_font;
     const EnvOverride overrides[] = {
         {"ALICEHUB_ROOT", hub_root()},
         {"ALICEHUB_ASSET_DIR", asset_dir},
@@ -1164,13 +1316,15 @@ bool hub_launch_game(HubApp *app, const HubGame *game, char error[160])
         {"XSYSTEM4_HOME", xs4_home},
         {"XSYS4_MOD_CONFIG_FILE", has_xs4_mod_cfg ? xs4_mod_cfg : NULL},
         {"XSYS4_DATA_DIR", asset_dir},
-        {"XSYSTEM4_FONT_GOTHIC", optional_asset(xs4_gothic, "fonts/VL-Gothic-Regular.ttf", NULL)},
-        {"XSYSTEM4_FONT_MINCHO", optional_asset(xs4_mincho, "fonts/HanaMinA.ttf", "fonts/HanaMinA.ttf.gz")},
-        {"XSYSTEM4_FONT_FALLBACK", optional_asset(xs4_fallback, "fonts/HanaMinA.ttf", "fonts/HanaMinA.ttf.gz")},
+        {"XSYSTEM4_FONT_GOTHIC", cjk_font ? cjk_font : optional_asset(xs4_gothic, "fonts/VL-Gothic-Regular.ttf", NULL)},
+        {"XSYSTEM4_FONT_MINCHO", cjk_font ? cjk_font : optional_asset(xs4_mincho, "fonts/HanaMinA.ttf", "fonts/HanaMinA.ttf.gz")},
+        {"XSYSTEM4_FONT_GOTHIC_SC", cjk_font},
+        {"XSYSTEM4_FONT_MINCHO_SC", cjk_font},
+        {"XSYSTEM4_FONT_FALLBACK", cjk_fallback ? cjk_fallback : optional_asset(xs4_fallback, "fonts/HanaMinA.ttf", "fonts/HanaMinA.ttf.gz")},
         {"XSYSTEM35_SOUNDFONT", optional_asset(xs35_sf, "soundfonts/TimGM6mb.sf2", NULL)},
-        {"XSYSTEM35_FONT_GOTHIC", optional_asset(xs35_gothic, "fonts/MTLc3m.ttf", "fonts/VL-Gothic-Regular.ttf")},
-        {"XSYSTEM35_FONT_MINCHO", optional_asset(xs35_mincho, "fonts/mincho.ttf", "fonts/HanaMinA.ttf")},
-        {"XSYSTEM35_FONT_FALLBACK", optional_asset(xs35_fallback, "fonts/HanaMinA.ttf", "fonts/HanaMinA.ttf.gz")},
+        {"XSYSTEM35_FONT_GOTHIC", cjk_font ? cjk_font : optional_asset(xs35_gothic, "fonts/MTLc3m.ttf", "fonts/VL-Gothic-Regular.ttf")},
+        {"XSYSTEM35_FONT_MINCHO", cjk_font ? cjk_font : optional_asset(xs35_mincho, "fonts/mincho.ttf", "fonts/HanaMinA.ttf")},
+        {"XSYSTEM35_FONT_FALLBACK", cjk_fallback ? cjk_fallback : optional_asset(xs35_fallback, "fonts/HanaMinA.ttf", "fonts/HanaMinA.ttf.gz")},
         {"XSYSTEM35_MODIFIER_GAME", (mod_game && *mod_game) ? mod_game : NULL},
         {"ALICEHUB_SYSTEM3_DATA_DIR", asset_dir},
     };

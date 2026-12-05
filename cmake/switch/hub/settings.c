@@ -62,7 +62,7 @@ static bool input(HubApp *app, size_t *focus, const HubGame *unused, HubInput ev
 #include <stdio.h>
 #include <string.h>
 
-typedef enum { ITEM_WINDOW, ITEM_SORT, ITEM_RESCAN, ITEM_ENTRY } ItemKind;
+typedef enum { ITEM_LANG, ITEM_WINDOW, ITEM_SORT, ITEM_RESCAN, ITEM_ENTRY } ItemKind;
 typedef struct { ItemKind kind; const HubActionEntry *entry; } SettingItem;
 enum { CAT_GENERAL, CAT_GAMES, CAT_ONLINE, CAT_STORAGE, CAT_HELP, CAT_COUNT, MAX_ITEMS = 16 };
 static const char *const cat_names[CAT_COUNT] = {
@@ -94,6 +94,7 @@ static size_t collect(HubApp *app, size_t cat, SettingItem items[MAX_ITEMS])
 {
     size_t n = 0;
     if (cat == CAT_GENERAL) {
+        items[n++] = (SettingItem){ITEM_LANG, NULL};
         items[n++] = (SettingItem){ITEM_WINDOW, NULL};
         items[n++] = (SettingItem){ITEM_SORT, NULL};
         items[n++] = (SettingItem){ITEM_RESCAN, NULL};
@@ -108,6 +109,10 @@ static size_t collect(HubApp *app, size_t cat, SettingItem items[MAX_ITEMS])
 static void describe(HubApp *app, const SettingItem *item, const char **title, const char **value)
 {
     switch (item->kind) {
+    case ITEM_LANG:
+        *title = "Interface language";
+        *value = hub_ui_language() == HUB_UI_LANG_ZH ? "简体中文" : "English";
+        break;
     case ITEM_WINDOW:
         *title = "Window mode";
         *value = hub_is_fullscreen(app) ? "Fullscreen  (F11)" : "Windowed  (F11)";
@@ -129,7 +134,14 @@ static void describe(HubApp *app, const SettingItem *item, const char **title, c
 
 static void activate(HubApp *app, const SettingItem *item)
 {
-    if (item->kind == ITEM_WINDOW) {
+    if (item->kind == ITEM_LANG) {
+        int next = hub_ui_language() == HUB_UI_LANG_ZH ? HUB_UI_LANG_EN : HUB_UI_LANG_ZH;
+        if (!hub_ui_set_language(next))
+            hub_dialog(app, "Could not save settings", "Check that the AliceHub-data folder is writable.");
+        else
+            hub_toast(app, next == HUB_UI_LANG_ZH ? "界面已切换为中文，部分页面重启后生效"
+                                                  : "Language changed. Some pages update after a restart.");
+    } else if (item->kind == ITEM_WINDOW) {
         hub_toggle_fullscreen(app);
     } else if (item->kind == ITEM_SORT) {
         HubSettings next = *hub_settings(app);

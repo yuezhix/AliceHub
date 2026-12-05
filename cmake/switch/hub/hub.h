@@ -58,6 +58,11 @@ enum {
 };
 void hub_draw_panel(HubApp *, int x, int y, int w, int h, int radius, unsigned color);
 void hub_draw_label(HubApp *, int x, int baseline, int right, int size, unsigned color, const char *text);
+enum { HUB_UI_LANG_EN = 0, HUB_UI_LANG_ZH = 2 };
+int hub_ui_language(void);
+void hub_ui_language_load(void);
+bool hub_ui_set_language(int language);
+const char *hub_ui_tr(const char *text);
 #endif
 
 typedef struct { const char *title, *subtitle; } HubItem;

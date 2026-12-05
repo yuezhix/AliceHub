@@ -519,8 +519,15 @@ bool hub_open_url(const char *url)
     return url && *url && SDL_OpenURL(url) == 0;
 }
 
+#ifdef ALICEHUB_DESKTOP_UI
+int hub_ui_language(void);
+#endif
+
 int hub_system_language(void)
 {
+#ifdef ALICEHUB_DESKTOP_UI
+    return hub_ui_language();
+#endif
     char val[HUB_PATH_SIZE];
     const char *vars[] = {"LC_ALL", "LC_MESSAGES", "LANG"};
     for (size_t i = 0; i < sizeof(vars) / sizeof(*vars); ++i) {

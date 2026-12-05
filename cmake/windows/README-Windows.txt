@@ -15,6 +15,7 @@ AliceHub for Windows (x86_64)
    Enter 确认，Esc 返回，X 次要操作，Tab 打开设置，PgUp/PgDn 翻页，F11 切换全屏。
    设置页按「General / Games & input / Online / Storage & saves / Help & about」分组。
    窗口大小、位置和全屏状态会自动记住。
+7. 界面默认为简体中文（优先使用系统的微软雅黑字体），可在「设置 > 常规 > 界面语言」切换为英文。
 本软件不包含任何游戏本体，请自行准备有权使用的游戏文件。
 
 [English]
@@ -32,6 +33,8 @@ AliceHub for Windows (x86_64)
    back, PgUp/PgDn change pages, F11 toggles fullscreen. Settings are grouped
    into General, Games & input, Online, Storage & saves and Help & about.
    Window size, position and fullscreen state are remembered.
+7. The interface defaults to Simplified Chinese. Switch to English in
+   Settings > General > Interface language.
 No game data is included. Use game files you are entitled to use.
 
 [日本語]

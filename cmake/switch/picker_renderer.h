@@ -185,6 +185,18 @@ static inline bool picker_load_fonts(Picker *picker)
     if (FT_Init_FreeType(&picker->library))
         return false;
 #ifdef ALICEHUB_LINUX
+#ifdef ALICEHUB_WINDOWS
+    /* Prefer the system Simplified Chinese UI fonts on Windows. */
+    const char *windir = getenv("WINDIR");
+    if (!windir || !*windir)
+        windir = "C:\\Windows";
+    static const char *const windows_fonts[] = {"msyh.ttc", "msyh.ttf", "simhei.ttf", "simsun.ttc"};
+    for (size_t i = 0; i < sizeof(windows_fonts) / sizeof(*windows_fonts) && picker->face_count == 0; ++i) {
+        char path[HUB_PATH_SIZE];
+        snprintf(path, sizeof(path), "%s\\Fonts\\%s", windir, windows_fonts[i]);
+        picker_add_font_file(picker, path);
+    }
+#endif
     static const char *const bundled_rels[] = {
         "fonts/VL-Gothic-Regular.ttf",
         "fonts/HanaMinA.ttf",
@@ -525,6 +537,9 @@ static inline void picker_present(Picker *picker)
 static inline void picker_label(Picker *picker, int x, int baseline, int right, int size, unsigned color, const char *text)
 {
     picker_font_size(picker, size);
+#ifdef PICKER_TRANSLATE
+    text = PICKER_TRANSLATE(text);
+#endif
     picker_text(picker, x, baseline, right, color, text);
 }
 

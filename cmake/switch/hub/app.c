@@ -5,6 +5,9 @@
 #include "support_files.h"
 #include "update_screen.h"
 #include "../picker_art.h"
+#ifdef ALICEHUB_DESKTOP_UI
+#define PICKER_TRANSLATE(text) hub_ui_tr(text)
+#endif
 #include "../picker_renderer.h"
 
 #include <curl/curl.h>
@@ -309,9 +312,20 @@ static void draw_nav(HubApp *app)
     }
 }
 
+static int text_width(const char *text, int ascii, int wide)
+{
+    int w = 0;
+    for (const unsigned char *p = (const unsigned char *)hub_ui_tr(text); *p; ++p)
+        if (*p < 0x80)
+            w += ascii;
+        else if ((*p & 0xc0) == 0xc0)
+            w += wide;
+    return w;
+}
+
 static int hint_width(const char *key, const char *label)
 {
-    int w = 16 + (int)strlen(key) * 10 + 12 + (int)strlen(label) * 11 + 20;
+    int w = 16 + (int)strlen(key) * 10 + 12 + text_width(label, 11, 20) + 20;
     return w < 120 ? 120 : (w > 360 ? 360 : w);
 }
 
@@ -1179,6 +1193,9 @@ int main(int argc, char **argv)
         return 1;
 #else
     hub_platform_install_signals();
+#endif
+#ifdef ALICEHUB_DESKTOP_UI
+    hub_ui_language_load();
 #endif
     static HubApp app;
     int status = 1;

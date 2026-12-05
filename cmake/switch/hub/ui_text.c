@@ -367,6 +367,7 @@ static const UiPair ui_pairs[] = {
     {"Could not start save operation", "无法开始存档操作"},
     {"Save manager", "存档管理"},
     {"Full-CG save", "全CG存档"},
+    {"Search & install  >", "搜索并安装  >"},
     {"Search the web for a full-CG save", "在网上搜索全CG存档"},
     {"Opens your browser (Chinese keywords)", "在浏览器中打开（中文关键词）"},
     {"Search Japanese sites", "搜索日文网站"},

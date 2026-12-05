@@ -18,11 +18,11 @@ void hub_register_features(HubApp *app)
     hub_register_library_screen(app);
     hub_register_details_screen(app);
     hub_register_settings_screen(app);
-    hub_register_save_manager(app);
-    hub_register_save_editor(app);
 #ifdef ALICEHUB_DESKTOP_UI
     hub_register_fullcg(app);
 #endif
+    hub_register_save_manager(app);
+    hub_register_save_editor(app);
     hub_register_support(app);
     hub_register_update_check(app);
     hub_register_local_import(app);

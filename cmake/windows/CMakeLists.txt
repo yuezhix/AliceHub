@@ -29,7 +29,19 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 include(FetchContent)
+# Prefer the MSYS2 Python (which has Pillow) over a Windows-registered Python.
+set(Python3_FIND_REGISTRY NEVER)
+set(Python3_FIND_STRATEGY LOCATION)
+if(DEFINED ENV{MSYSTEM_PREFIX} AND NOT Python3_EXECUTABLE)
+  file(TO_CMAKE_PATH "$ENV{MSYSTEM_PREFIX}" _msys_prefix)
+  if(EXISTS "${_msys_prefix}/bin/python3.exe")
+    set(Python3_EXECUTABLE "${_msys_prefix}/bin/python3.exe" CACHE FILEPATH "Python 3 interpreter")
+  elseif(EXISTS "${_msys_prefix}/bin/python.exe")
+    set(Python3_EXECUTABLE "${_msys_prefix}/bin/python.exe" CACHE FILEPATH "Python 3 interpreter")
+  endif()
+endif()
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+message(STATUS "Python 3 interpreter: ${Python3_EXECUTABLE}")
 
 get_filename_component(REPO_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 

@@ -56,6 +56,7 @@ endif()
 # Windows 10+ APIs; UTF-8 code page is enabled per executable via the manifest.
 add_compile_definitions(
   ALICEHUB_WINDOWS
+  ALICEHUB_DESKTOP_UI
   _WIN32_WINNT=0x0A00
   WINVER=0x0A00
   __USE_MINGW_ANSI_STDIO=1)

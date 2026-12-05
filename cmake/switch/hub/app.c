@@ -40,7 +40,10 @@ typedef enum {
     HIT_GRID_CARD,
     HIT_LIST_ROW,
     HIT_HINT,
-    HIT_DIALOG_DISMISS
+    HIT_DIALOG_DISMISS,
+    HIT_NAV_TAB,
+    HIT_SETTINGS_CATEGORY,
+    HIT_SETTINGS_ITEM
 } HitKind;
 
 typedef struct {
@@ -50,7 +53,7 @@ typedef struct {
     HubInput input;
 } HitRect;
 
-enum { MAX_HITS = 32, MAX_CONTROLLERS = 8 };
+enum { MAX_HITS = 48, MAX_CONTROLLERS = 8 };
 
 enum {
     PAD_UP        = 1u << 0,
@@ -92,6 +95,14 @@ struct HubApp {
     u64 prev_pad;
     u64 repeat_dir;
     unsigned repeat_timer;
+#endif
+#ifdef ALICEHUB_DESKTOP_UI
+    int mouse_x, mouse_y;
+    bool mouse_inside;
+    HitRect hover;
+    bool hover_valid;
+    SDL_Cursor *cursor_arrow, *cursor_hand;
+    SDL_Rect normal_rect;
 #endif
 };
 
@@ -236,6 +247,86 @@ void hub_app_resume_from_child(HubApp *app)
     app->repeat_timer = 0;
     app->dirty = true;
     hub_wait_for_release(app);
+}
+#endif
+
+#ifdef ALICEHUB_DESKTOP_UI
+void hub_add_hit_custom(HubApp *app, int x, int y, int w, int h, HubHitKind kind, size_t index)
+{
+    HitKind k = kind == HUB_HIT_SETTINGS_CATEGORY ? HIT_SETTINGS_CATEGORY : HIT_SETTINGS_ITEM;
+    add_hit(app, x, y, w, h, k, index, HUB_CONFIRM);
+}
+
+bool hub_mouse_over(const HubApp *app, int x, int y, int w, int h)
+{
+    return app->mouse_inside && !*app->dialog_title &&
+           app->mouse_x >= x && app->mouse_x < x + w && app->mouse_y >= y && app->mouse_y < y + h;
+}
+
+void hub_toggle_fullscreen(HubApp *app) { toggle_fullscreen(app); }
+void hub_draw_panel(HubApp *app, int x, int y, int w, int h, int radius, unsigned color)
+{
+    picker_panel(&app->picker, x, y, w, h, radius, color);
+}
+void hub_draw_label(HubApp *app, int x, int baseline, int right, int size, unsigned color, const char *text)
+{
+    picker_label(&app->picker, x, baseline, right, size, color, text);
+}
+bool hub_is_fullscreen(const HubApp *app) { return app->picker.fullscreen; }
+
+enum { NAV_LIBRARY, NAV_ONLINE, NAV_IMPORT, NAV_SETTINGS, NAV_COUNT };
+static const char *const nav_labels[NAV_COUNT] = {"Library", "Online", "Import", "Settings"};
+static const char *const nav_screens[NAV_COUNT] = {NULL, "online.catalog", "local-import.files", "settings"};
+
+static int nav_current(const HubApp *app)
+{
+    if (app->depth < 2)
+        return NAV_LIBRARY;
+    const char *id = app->stack[1].screen->id;
+    if (!strncmp(id, "online", 6))
+        return NAV_ONLINE;
+    if (!strncmp(id, "local-import", 12))
+        return NAV_IMPORT;
+    if (!strcmp(id, "settings"))
+        return NAV_SETTINGS;
+    return NAV_LIBRARY;
+}
+
+static void draw_nav(HubApp *app)
+{
+    Picker *p = &app->picker;
+    int current = nav_current(app);
+    for (int i = 0; i < NAV_COUNT; ++i) {
+        int x = 576 + i * 160, y = 30, w = 148, h = 46;
+        bool active = i == current;
+        bool hot = hub_mouse_over(app, x, y, w, h);
+        if (active)
+            picker_panel(p, x, y, w, h, 23, PRIMARY);
+        else if (hot)
+            picker_panel(p, x, y, w, h, 23, SURFACE_VARIANT);
+        picker_label(p, x + 28, y + 30, x + w - 8, 20, active ? ON_PRIMARY : (hot ? INK : MUTED), nav_labels[i]);
+        add_hit(app, x, y, w, h, HIT_NAV_TAB, (size_t)i, HUB_CONFIRM);
+    }
+}
+
+static int hint_width(const char *key, const char *label)
+{
+    int w = 16 + (int)strlen(key) * 10 + 12 + (int)strlen(label) * 11 + 20;
+    return w < 120 ? 120 : (w > 360 ? 360 : w);
+}
+
+static void hint_button(HubApp *app, int x, int w, const char *key, const char *label,
+                        bool accent, HubInput input)
+{
+    Picker *p = &app->picker;
+    const int y = 646, h = 48;
+    bool hot = hub_mouse_over(app, x, y, w, h);
+    unsigned fill = accent ? (hot ? 0xC6CEFF : PRIMARY) : (hot ? CHIP : SURFACE_VARIANT);
+    picker_panel(p, x, y, w, h, 14, fill);
+    picker_label(p, x + 16, y + 31, x + w - 8, 16, accent ? ON_PRIMARY : MUTED, key);
+    int text_x = x + 16 + (int)strlen(key) * 10 + 12;
+    picker_label(p, text_x, y + 31, x + w - 10, 19, accent ? ON_PRIMARY : INK, label);
+    add_hit(app, x, y, w, h, HIT_HINT, 0, input);
 }
 #endif
 
@@ -492,6 +583,29 @@ void hub_hints_extra(HubApp *app, const char *confirm, const char *back, const c
     Picker *p = &app->picker;
     picker_panel(p, 0, 628, PICKER_WIDTH, 1, 0, OUTLINE);
     picker_panel(p, 0, 629, PICKER_WIDTH, 91, 0, SURFACE);
+#ifdef ALICEHUB_DESKTOP_UI
+    if (paging) {
+        hint_button(app, 64, hint_width("PgUp", "Previous page"), "PgUp", "Previous page", false, HUB_PREV_PAGE);
+        hint_button(app, 64 + hint_width("PgUp", "Previous page") + 12, hint_width("PgDn", "Next page"),
+                    "PgDn", "Next page", false, HUB_NEXT_PAGE);
+    }
+    const struct { const char *key, *label; bool accent; HubInput input; } right[] = {
+        {"Esc", back, false, HUB_BACK},
+        {"Enter", confirm, true, HUB_CONFIRM},
+        {"X", action, false, HUB_ACTION},
+        {"Tab", secondary, false, HUB_SECONDARY},
+    };
+    int edge = 1216;
+    for (size_t i = 0; i < sizeof(right) / sizeof(*right); ++i) {
+        if (!right[i].label)
+            continue;
+        int w = hint_width(right[i].key, right[i].label);
+        edge -= w;
+        hint_button(app, edge, w, right[i].key, right[i].label, right[i].accent, right[i].input);
+        edge -= 12;
+    }
+    return;
+#endif
     if (paging) {
         picker_hint(p, 64, "L", "Previous page", false);
         picker_hint(p, 296, "R", "Next page", false);
@@ -610,8 +724,12 @@ static void draw_frame_contents(HubApp *app)
     if (app->logo)
         picker_image(p, 64, 24, 58, 58, 16, app->logo);
     picker_label(p, 141, 69, 800, 40, INK, "AliceHub");
+#ifdef ALICEHUB_DESKTOP_UI
+    draw_nav(app);
+#else
     picker_panel(p, 1028, 32, 188, 42, 21, CHIP);
     picker_label(p, 1055, 60, 1196, 21, PRIMARY, hub_platform_badge());
+#endif
     Frame *top = &app->stack[app->depth - 1];
     top->screen->draw(app, &top->focus, top->has_game ? &top->game : NULL);
     if (app->toast_frames) {
@@ -632,7 +750,11 @@ static void draw_frame_contents(HubApp *app)
         picker_label(p, 260, 308, 1020, 32, WARN, app->dialog_title);
         picker_label(p, 260, 365, 1020, 22, INK, app->dialog_detail);
         picker_panel(p, 260, 401, 164, 45, 16, PRIMARY);
+#ifdef ALICEHUB_DESKTOP_UI
+        picker_label(p, 278, 431, 415, 20, ON_PRIMARY, "Enter   OK");
+#else
         picker_label(p, 278, 431, 415, 20, ON_PRIMARY, "A   Dismiss");
+#endif
 #ifdef ALICEHUB_LINUX
         add_hit(app, 222, 242, 836, 240, HIT_DIALOG_DISMISS, 0, HUB_CONFIRM);
 #endif
@@ -883,6 +1005,173 @@ static void dispatch(HubApp *app, HubInput input)
         app->running = false;
 }
 
+#ifdef ALICEHUB_DESKTOP_UI
+static void nav_to(HubApp *app, int target)
+{
+    if (*app->dialog_title || target < 0 || target >= NAV_COUNT)
+        return;
+    size_t home_depth = nav_screens[target] ? 2 : 1;
+    if (nav_current(app) == target && app->depth == home_depth)
+        return;
+    /* Leave through each screen's own Back handling so it can clean up. */
+    for (int guard = 0; app->depth > 1 && guard < 64; ++guard) {
+        dispatch(app, HUB_BACK);
+        if (*app->dialog_title || !app->running)
+            return;
+    }
+    while (app->depth > 1)
+        hub_pop(app);
+    if (nav_screens[target])
+        hub_push(app, nav_screens[target], NULL);
+    app->dirty = true;
+}
+
+static bool same_hit(const HitRect *a, const HitRect *b)
+{
+    return a->x == b->x && a->y == b->y && a->kind == b->kind && a->index == b->index &&
+           a->input == b->input;
+}
+
+static void update_hover(HubApp *app)
+{
+    const HitRect *hit = app->mouse_inside ? find_hit(app, app->mouse_x, app->mouse_y) : NULL;
+    bool valid = hit != NULL;
+    if (valid != app->hover_valid || (valid && !same_hit(hit, &app->hover))) {
+        app->hover_valid = valid;
+        if (valid)
+            app->hover = *hit;
+        app->dirty = true;
+        SDL_Cursor *cursor = valid ? app->cursor_hand : app->cursor_arrow;
+        if (cursor)
+            SDL_SetCursor(cursor);
+    }
+}
+
+static void remember_normal_rect(HubApp *app)
+{
+    SDL_Window *w = app->picker.window;
+    if (!w || app->picker.fullscreen ||
+        (SDL_GetWindowFlags(w) & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_MINIMIZED)))
+        return;
+    SDL_GetWindowPosition(w, &app->normal_rect.x, &app->normal_rect.y);
+    SDL_GetWindowSize(w, &app->normal_rect.w, &app->normal_rect.h);
+}
+
+static void window_state_path(char path[HUB_PATH_SIZE])
+{
+    snprintf(path, HUB_PATH_SIZE, "%s/window-state.txt", hub_root());
+}
+
+static void window_state_load(HubApp *app)
+{
+    SDL_Window *w = app->picker.window;
+    if (!w)
+        return;
+    SDL_SetWindowMinimumSize(w, 960, 540);
+    app->cursor_arrow = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_ARROW);
+    app->cursor_hand = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_HAND);
+    app->mouse_x = app->mouse_y = -1;
+    char path[HUB_PATH_SIZE];
+    window_state_path(path);
+    FILE *f = fopen(path, "r");
+    int x, y, ww, hh, max, fs;
+    if (f && fscanf(f, "%d %d %d %d %d %d", &x, &y, &ww, &hh, &max, &fs) == 6 &&
+        ww >= 960 && hh >= 540 && ww <= 16384 && hh <= 16384) {
+        SDL_Rect want = {x, y, ww, hh};
+        bool visible = false;
+        for (int i = 0; i < SDL_GetNumVideoDisplays(); ++i) {
+            SDL_Rect bounds, overlap;
+            if (!SDL_GetDisplayUsableBounds(i, &bounds) &&
+                SDL_IntersectRect(&want, &bounds, &overlap) && overlap.w >= 200 && overlap.h >= 100)
+                visible = true;
+        }
+        SDL_SetWindowSize(w, ww, hh);
+        if (visible)
+            SDL_SetWindowPosition(w, x, y);
+        else
+            SDL_SetWindowPosition(w, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+        remember_normal_rect(app);
+        if (max)
+            SDL_MaximizeWindow(w);
+        if (fs && !app->picker.fullscreen)
+            toggle_fullscreen(app);
+    } else {
+        remember_normal_rect(app);
+    }
+    if (f)
+        fclose(f);
+}
+
+static void window_state_save(HubApp *app)
+{
+    SDL_Window *w = app->picker.window;
+    if (!w || app->normal_rect.w <= 0 || app->normal_rect.h <= 0)
+        return;
+    char path[HUB_PATH_SIZE];
+    window_state_path(path);
+    FILE *f = fopen(path, "w");
+    if (!f)
+        return;
+    bool max = (SDL_GetWindowFlags(w) & SDL_WINDOW_MAXIMIZED) != 0;
+    fprintf(f, "%d %d %d %d %d %d\n", app->normal_rect.x, app->normal_rect.y,
+            app->normal_rect.w, app->normal_rect.h, max ? 1 : 0, app->picker.fullscreen ? 1 : 0);
+    fclose(f);
+}
+
+/* Headless UI snapshot used by CI and local checks:
+ * ALICEHUB_UI_SNAPSHOT=out.bmp [ALICEHUB_UI_SNAPSHOT_PAGE=0..3] [ALICEHUB_UI_SNAPSHOT_MOUSE=x,y] */
+static bool ui_snapshot(HubApp *app)
+{
+    const char *out = getenv("ALICEHUB_UI_SNAPSHOT");
+    if (!out || !*out)
+        return false;
+    const char *page = getenv("ALICEHUB_UI_SNAPSHOT_PAGE");
+    if (page && *page)
+        nav_to(app, atoi(page));
+    *app->dialog_title = 0;
+    app->toast_frames = 0;
+    draw_frame_contents(app);
+    const char *mouse = getenv("ALICEHUB_UI_SNAPSHOT_MOUSE");
+    if (mouse && sscanf(mouse, "%d,%d", &app->mouse_x, &app->mouse_y) == 2) {
+        app->mouse_inside = true;
+        const HitRect *hit = find_hit(app, app->mouse_x, app->mouse_y);
+        Frame *top = &app->stack[app->depth - 1];
+        if (hit && hit->kind == HIT_SETTINGS_ITEM)
+            hub_settings_pick_item(app, &top->focus, hit->index, false);
+        else if (hit && hit->kind == HIT_LIST_ROW)
+            top->focus = hit->index;
+        draw_frame_contents(app);
+    }
+    FILE *f = fopen(out, "wb");
+    if (!f)
+        return true;
+    const int w = PICKER_WIDTH, h = PICKER_HEIGHT, row = w * 3;
+    unsigned char header[54] = {'B', 'M'};
+    unsigned size = 54u + (unsigned)(row * h);
+    for (int i = 0; i < 4; ++i) {
+        header[2 + i] = (unsigned char)(size >> (8 * i));
+        header[18 + i] = (unsigned char)((unsigned)w >> (8 * i));
+        header[22 + i] = (unsigned char)((unsigned)h >> (8 * i));
+    }
+    header[10] = 54; header[14] = 40; header[26] = 1; header[28] = 24;
+    fwrite(header, 1, sizeof(header), f);
+    unsigned char *line = malloc((size_t)row);
+    for (int y = h - 1; line && y >= 0; --y) {
+        const u16 *src = app->picker.pixels + (size_t)y * app->picker.stride;
+        for (int x = 0; x < w; ++x) {
+            u16 px = src[x];
+            line[x * 3 + 0] = (unsigned char)((px & 0x1f) << 3);
+            line[x * 3 + 1] = (unsigned char)(((px >> 5) & 0x3f) << 2);
+            line[x * 3 + 2] = (unsigned char)(((px >> 11) & 0x1f) << 3);
+        }
+        fwrite(line, 1, (size_t)row, f);
+    }
+    free(line);
+    fclose(f);
+    return true;
+}
+#endif
+
 int main(int argc, char **argv)
 {
 #ifndef ALICEHUB_LINUX
@@ -906,6 +1195,9 @@ int main(int argc, char **argv)
     if (!hub_settings_load(hub_root(), &app.settings))
         hub_toast(&app, "Unsupported or damaged settings; using defaults");
     bool root_ok = !mkdir(hub_root(), 0777) || errno == EEXIST;
+#ifdef ALICEHUB_DESKTOP_UI
+    window_state_load(&app);
+#endif
 #ifndef ALICEHUB_LINUX
     if (root_ok)
         (void)hub_sync_shared_switch_assets();
@@ -941,6 +1233,10 @@ int main(int argc, char **argv)
 
     app.running = true;
     app.dirty = true;
+#ifdef ALICEHUB_DESKTOP_UI
+    if (ui_snapshot(&app))
+        app.running = false;
+#endif
 #ifdef ALICEHUB_LINUX
     open_all_controllers(&app);
     const u64 directions = PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT;
@@ -968,7 +1264,19 @@ int main(int argc, char **argv)
                 case SDL_WINDOWEVENT_SHOWN:
                 case SDL_WINDOWEVENT_FOCUS_GAINED:
                     app.dirty = true;
+#ifdef ALICEHUB_DESKTOP_UI
+                    remember_normal_rect(&app);
+#endif
                     break;
+#ifdef ALICEHUB_DESKTOP_UI
+                case SDL_WINDOWEVENT_MOVED:
+                    remember_normal_rect(&app);
+                    break;
+                case SDL_WINDOWEVENT_LEAVE:
+                    app.mouse_inside = false;
+                    update_hover(&app);
+                    break;
+#endif
                 default:
                     break;
                 }
@@ -991,6 +1299,12 @@ int main(int argc, char **argv)
                     app.running = false;
                 } else if (ctrl && sym == SDLK_f && !rep) {
                     dispatch(&app, HUB_ACTION);
+#ifdef ALICEHUB_DESKTOP_UI
+                } else if (ctrl && !rep && sym >= SDLK_1 && sym <= SDLK_4) {
+                    nav_to(&app, (int)(sym - SDLK_1));
+                } else if (ctrl && !rep && sym == SDLK_COMMA) {
+                    nav_to(&app, NAV_SETTINGS);
+#endif
                 } else if (!ctrl && !alt) {
                     switch (sym) {
                     case SDLK_UP: case SDLK_w: dispatch(&app, HUB_UP); break;
@@ -1018,6 +1332,12 @@ int main(int argc, char **argv)
                 break;
             }
             case SDL_MOUSEMOTION: {
+#ifdef ALICEHUB_DESKTOP_UI
+                app.mouse_x = ev.motion.x;
+                app.mouse_y = ev.motion.y;
+                app.mouse_inside = true;
+                update_hover(&app);
+#endif
                 if (*app.dialog_title || app.depth == 0)
                     break;
                 const HitRect *hit = find_hit(&app, ev.motion.x, ev.motion.y);
@@ -1033,6 +1353,12 @@ int main(int argc, char **argv)
                 } else if (hit->kind == HIT_LIST_ROW) {
                     next_focus = hit->index;
                 }
+#ifdef ALICEHUB_DESKTOP_UI
+                if (hit->kind == HIT_SETTINGS_ITEM) {
+                    hub_settings_pick_item(&app, &top->focus, hit->index, false);
+                    break;
+                }
+#endif
                 if (next_focus != top->focus) {
                     top->focus = next_focus;
                     app.dirty = true;
@@ -1044,6 +1370,12 @@ int main(int argc, char **argv)
                     dispatch(&app, HUB_BACK);
                     break;
                 }
+#ifdef ALICEHUB_DESKTOP_UI
+                if (ev.button.button == SDL_BUTTON_X1) {
+                    dispatch(&app, HUB_BACK);
+                    break;
+                }
+#endif
                 if (ev.button.button != SDL_BUTTON_LEFT)
                     break;
                 if (*app.dialog_title) {
@@ -1069,6 +1401,17 @@ int main(int argc, char **argv)
                 } else if (hit->kind == HIT_DIALOG_DISMISS) {
                     dispatch(&app, HUB_CONFIRM);
                 }
+#ifdef ALICEHUB_DESKTOP_UI
+                else if (hit->kind == HIT_NAV_TAB) {
+                    nav_to(&app, (int)hit->index);
+                } else if (hit->kind == HIT_SETTINGS_CATEGORY) {
+                    hub_settings_pick_category(&app, &top->focus, hit->index);
+                    app.dirty = true;
+                } else if (hit->kind == HIT_SETTINGS_ITEM) {
+                    hub_settings_pick_item(&app, &top->focus, hit->index, true);
+                    app.dirty = true;
+                }
+#endif
                 break;
             }
             case SDL_MOUSEWHEEL:
@@ -1125,6 +1468,9 @@ int main(int argc, char **argv)
             SDL_Delay(16 - elapsed);
     }
     hub_lifecycle_notify_exit();
+#ifdef ALICEHUB_DESKTOP_UI
+    window_state_save(&app);
+#endif
     close_all_controllers(&app);
 #else
     const u64 directions = HidNpadButton_Up | HidNpadButton_Down | HidNpadButton_Left | HidNpadButton_Right;

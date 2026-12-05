@@ -43,6 +43,22 @@ bool hub_app_text_prompt_modal(HubApp *app, const char *header, const char *guid
 void hub_app_suspend_for_child(HubApp *app);
 void hub_app_resume_from_child(HubApp *app);
 #endif
+#ifdef ALICEHUB_DESKTOP_UI
+/* Desktop (mouse + keyboard) helpers used only by the Windows build. */
+typedef enum { HUB_HIT_SETTINGS_CATEGORY, HUB_HIT_SETTINGS_ITEM } HubHitKind;
+void hub_add_hit_custom(HubApp *, int x, int y, int w, int h, HubHitKind, size_t index);
+bool hub_mouse_over(const HubApp *, int x, int y, int w, int h);
+void hub_toggle_fullscreen(HubApp *);
+bool hub_is_fullscreen(const HubApp *);
+void hub_settings_pick_category(HubApp *, size_t *focus, size_t index);
+void hub_settings_pick_item(HubApp *, size_t *focus, size_t index, bool activate);
+enum {
+    HUB_INK = 0xECEEF4, HUB_MUTED = 0xA4AAB8, HUB_PRIMARY = 0xA9B6FF,
+    HUB_SURFACE = 0x181B21, HUB_SURFACE_VARIANT = 0x242832, HUB_CHIP = 0x2B3568,
+};
+void hub_draw_panel(HubApp *, int x, int y, int w, int h, int radius, unsigned color);
+void hub_draw_label(HubApp *, int x, int baseline, int right, int size, unsigned color, const char *text);
+#endif
 
 typedef struct { const char *title, *subtitle; } HubItem;
 typedef HubItem (*HubItems)(const void *, size_t);

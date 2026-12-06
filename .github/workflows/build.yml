@@ -314,7 +314,15 @@ jobs:
             fi
           }
           perl -e 'alarm 10; exec @ARGV' "$APP/xsystem4" --version || true
-          run_smoke "$APP/AliceHub-Classic"
+          # Hide Homebrew so the app can only use what it ships with.
+          sudo mv /opt/homebrew /opt/homebrew.off
+          trap 'sudo mv /opt/homebrew.off /opt/homebrew' EXIT
+          DYLD_PRINT_LIBRARIES=1 run_smoke "$APP/AliceHub-Classic" 2> dyld.log
+          if grep -qiE "homebrew|loading sdl3" dyld.log || ! grep -q "Frameworks/libSDL3.dylib" dyld.log; then
+            cat dyld.log
+            echo "::error::AliceHub-Classic did not load SDL3 from the app bundle"
+            exit 1
+          fi
           run_smoke "$APP/AliceHub"
           ls -la "$ALICEHUB_DATA_DIR"
 

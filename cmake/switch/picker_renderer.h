@@ -191,6 +191,13 @@ static inline bool picker_load_fonts(Picker *picker)
     if (!windir || !*windir)
         windir = "C:\\Windows";
     static const char *const windows_fonts[] = {"msyh.ttc", "msyh.ttf", "simhei.ttf", "simsun.ttc"};
+#ifdef PICKER_PREFERRED_FONT
+    {
+        char preferred[HUB_PATH_SIZE];
+        if (PICKER_PREFERRED_FONT(preferred))
+            picker_add_font_file(picker, preferred);
+    }
+#endif
     for (size_t i = 0; i < sizeof(windows_fonts) / sizeof(*windows_fonts) && picker->face_count == 0; ++i) {
         char path[HUB_PATH_SIZE];
         snprintf(path, sizeof(path), "%s\\Fonts\\%s", windir, windows_fonts[i]);

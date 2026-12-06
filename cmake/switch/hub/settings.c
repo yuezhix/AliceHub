@@ -62,7 +62,7 @@ static bool input(HubApp *app, size_t *focus, const HubGame *unused, HubInput ev
 #include <stdio.h>
 #include <string.h>
 
-typedef enum { ITEM_LANG, ITEM_WINDOW, ITEM_SORT, ITEM_RESCAN, ITEM_ENTRY } ItemKind;
+typedef enum { ITEM_LANG, ITEM_FONT, ITEM_WINDOW, ITEM_SORT, ITEM_RESCAN, ITEM_ENTRY } ItemKind;
 typedef struct { ItemKind kind; const HubActionEntry *entry; } SettingItem;
 enum { CAT_GENERAL, CAT_GAMES, CAT_ONLINE, CAT_STORAGE, CAT_HELP, CAT_COUNT, MAX_ITEMS = 16 };
 static const char *const cat_names[CAT_COUNT] = {
@@ -95,6 +95,7 @@ static size_t collect(HubApp *app, size_t cat, SettingItem items[MAX_ITEMS])
     size_t n = 0;
     if (cat == CAT_GENERAL) {
         items[n++] = (SettingItem){ITEM_LANG, NULL};
+        items[n++] = (SettingItem){ITEM_FONT, NULL};
         items[n++] = (SettingItem){ITEM_WINDOW, NULL};
         items[n++] = (SettingItem){ITEM_SORT, NULL};
         items[n++] = (SettingItem){ITEM_RESCAN, NULL};
@@ -112,6 +113,10 @@ static void describe(HubApp *app, const SettingItem *item, const char **title, c
     case ITEM_LANG:
         *title = "Interface language";
         *value = hub_ui_language() == HUB_UI_LANG_ZH ? "简体中文" : "English";
+        break;
+    case ITEM_FONT:
+        *title = "Font";
+        *value = hub_game_font_mode() == 1 ? "Bundled fonts" : "System font (Microsoft YaHei)";
         break;
     case ITEM_WINDOW:
         *title = "Window mode";
@@ -141,6 +146,11 @@ static void activate(HubApp *app, const SettingItem *item)
         else
             hub_toast(app, next == HUB_UI_LANG_ZH ? "界面已切换为中文，部分页面重启后生效"
                                                   : "Language changed. Some pages update after a restart.");
+    } else if (item->kind == ITEM_FONT) {
+        if (!hub_set_game_font_mode(hub_game_font_mode() == 1 ? 0 : 1))
+            hub_dialog(app, "Could not save settings", "Check that the AliceHub-data folder is writable.");
+        else
+            hub_toast(app, "Font changed. Games use it next launch; restart AliceHub for the menus.");
     } else if (item->kind == ITEM_WINDOW) {
         hub_toggle_fullscreen(app);
     } else if (item->kind == ITEM_SORT) {
@@ -188,10 +198,10 @@ static void win_draw(HubApp *app, size_t *focus, const HubGame *unused)
 
     hub_draw_label(app, 372, 266, 1216, 26, HUB_INK, cat_names[category]);
     hub_draw_label(app, 372, 292, 1216, 18, HUB_MUTED, cat_notes[category]);
-    const size_t page = 4;
+    const size_t page = 5;
     size_t first = *focus / page * page;
     for (size_t i = first; i < count && i < first + page; ++i) {
-        int x = 364, y = 310 + (int)(i - first) * 76, w = 852, h = 66;
+        int x = 364, y = 310 + (int)(i - first) * 62, w = 852, h = 54;
         bool focused = in_items && i == *focus;
         bool hot = hub_mouse_over(app, x, y, w, h);
         const char *title, *value;
@@ -202,8 +212,8 @@ static void win_draw(HubApp *app, size_t *focus, const HubGame *unused)
         } else {
             hub_draw_panel(app, x, y, w, h, 16, hot ? HUB_SURFACE_VARIANT : HUB_SURFACE);
         }
-        hub_draw_label(app, x + 24, y + 42, x + 520, 22, HUB_INK, title);
-        hub_draw_label(app, x + 560, y + 41, x + w - 20, 18,
+        hub_draw_label(app, x + 24, y + 36, x + 520, 22, HUB_INK, title);
+        hub_draw_label(app, x + 560, y + 35, x + w - 20, 18,
                      items[i].kind == ITEM_ENTRY ? HUB_MUTED : HUB_PRIMARY, value);
         hub_add_hit_custom(app, x, y, w, h, HUB_HIT_SETTINGS_ITEM, i);
     }

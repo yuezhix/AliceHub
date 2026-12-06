@@ -13,6 +13,10 @@
 typedef struct { const char *en, *zh; } UiPair;
 
 static const UiPair ui_pairs[] = {
+    {"Font", "字体"},
+    {"Bundled fonts", "内置字体"},
+    {"System font (Microsoft YaHei)", "系统字体（微软雅黑）"},
+    {"Font changed. Games use it next launch; restart AliceHub for the menus.", "字体已切换：游戏下次启动生效，界面需重启 AliceHub。"},
     {"Library", "游戏库"},
     {"Online", "在线"},
     {"Import", "导入"},
@@ -410,7 +414,7 @@ static const UiPair ui_pairs[] = {
     {"Games & input", "游戏与按键"},
     {"Storage & saves", "存储与存档"},
     {"Help & about", "帮助与关于"},
-    {"Window, library order and game folders", "窗口、语言、游戏库排序和游戏文件夹"},
+    {"Window, library order and game folders", "语言、字体、窗口、游戏库排序和游戏文件夹"},
     {"Add games from disk and set up controllers", "从磁盘导入游戏，设置手柄"},
     {"Catalog, downloads, access and updates", "游戏目录、下载、在线访问和更新"},
     {"Saves, backups and disk usage", "存档、备份和磁盘占用"},
@@ -500,6 +504,41 @@ bool hub_ui_set_language(int language)
     if (!f)
         return false;
     fputs(ui_lang == HUB_UI_LANG_EN ? "en\n" : "zh\n", f);
+    return fclose(f) == 0;
+}
+
+static int game_font_mode = -1;
+
+static void font_mode_path(char path[HUB_PATH_SIZE])
+{
+    snprintf(path, HUB_PATH_SIZE, "%s/font-mode.txt", hub_root());
+}
+
+int hub_game_font_mode(void)
+{
+    if (game_font_mode < 0) {
+        game_font_mode = 0;
+        char path[HUB_PATH_SIZE], value[16] = {0};
+        font_mode_path(path);
+        FILE *f = fopen(path, "r");
+        if (f) {
+            if (fgets(value, sizeof(value), f) && !strncmp(value, "bundled", 7))
+                game_font_mode = 1;
+            fclose(f);
+        }
+    }
+    return game_font_mode;
+}
+
+bool hub_set_game_font_mode(int mode)
+{
+    game_font_mode = mode == 1 ? 1 : 0;
+    char path[HUB_PATH_SIZE];
+    font_mode_path(path);
+    FILE *f = fopen(path, "w");
+    if (!f)
+        return false;
+    fputs(game_font_mode == 1 ? "bundled\n" : "system\n", f);
     return fclose(f) == 0;
 }
 

@@ -921,14 +921,23 @@ static GLchar *read_shader_file(const char *path)
 		if (!source) {
 			char *base = SDL_GetBasePath();
 			if (base) {
-				snprintf(full_path, PATH_MAX, "%s../share/alicehub/xsystem4/%s", base, path);
-				SDL_free(base);
+#ifdef ALICEHUB_WINDOWS
+				/* Portable Windows package: xsystem4.exe sits next to share\. */
+				snprintf(full_path, PATH_MAX, "%sshare/alicehub/xsystem4/%s", base, path);
 				source = SDL_LoadFile(full_path, NULL);
+				if (!source)
+#endif
+				{
+					snprintf(full_path, PATH_MAX, "%s../share/alicehub/xsystem4/%s", base, path);
+					source = SDL_LoadFile(full_path, NULL);
+				}
+				SDL_free(base);
 			}
 		}
 #endif
 		if (!source)
-			ERROR("Failed to load shader file %s", full_path, strerror(errno));
+			ERROR("Failed to load shader file %s (XSYS4_DATA_DIR=%s)", full_path,
+			      data_dir && *data_dir ? data_dir : "(unset)");
 	}
 	return source;
 }

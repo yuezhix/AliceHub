@@ -144,8 +144,8 @@ static void activate(HubApp *app, const SettingItem *item)
         if (!hub_ui_set_language(next))
             hub_dialog(app, "Could not save settings", "Check that the AliceHub-data folder is writable.");
         else
-            hub_toast(app, next == HUB_UI_LANG_ZH ? "界面已切换为中文，部分页面重启后生效"
-                                                  : "Language changed. Some pages update after a restart.");
+            hub_toast(app, next == HUB_UI_LANG_ZH ? "界面已切换为中文"
+                                                  : "Language changed to English.");
     } else if (item->kind == ITEM_FONT) {
         if (!hub_set_game_font_mode(hub_game_font_mode() == 1 ? 0 : 1))
             hub_dialog(app, "Could not save settings", "Check that the AliceHub-data folder is writable.");

@@ -1756,7 +1756,7 @@ int main(int argc, char **argv)
         if (!hub_handoff_take(hub_root(), true, &app.returned))
             hub_toast(&app, "Could not read the engine result");
         else if (*app.returned.error)
-            launch_error(&app, &app.returned.game, app.returned.game.name, app.returned.error);
+            launch_error(&app, &app.returned.game, hub_game_title(&app.returned.game), app.returned.error);
     } else {
         hub_start_update_check();
 #ifndef ALICEHUB_LINUX

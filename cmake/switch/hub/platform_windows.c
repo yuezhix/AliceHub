@@ -1308,6 +1308,10 @@ bool hub_launch_game(HubApp *app, const HubGame *game, char error[160])
     char cjk_font_buf[HUB_PATH_SIZE];
     const char *cjk_font = preferred_cjk_font(cjk_font_buf);
     const char *cjk_fallback = cjk_font;
+    /* The F1 menu draws Chinese labels, so it uses the system font even when
+     * games are set to the bundled fonts. */
+    char menu_font_buf[HUB_PATH_SIZE];
+    const char *menu_font = find_system_ui_font(menu_font_buf) ? menu_font_buf : NULL;
     const EnvOverride overrides[] = {
         {"ALICEHUB_ROOT", hub_root()},
         {"ALICEHUB_ASSET_DIR", asset_dir},
@@ -1327,6 +1331,7 @@ bool hub_launch_game(HubApp *app, const HubGame *game, char error[160])
         {"XSYSTEM35_FONT_FALLBACK", cjk_fallback ? cjk_fallback : optional_asset(xs35_fallback, "fonts/HanaMinA.ttf", "fonts/HanaMinA.ttf.gz")},
         {"XSYSTEM35_MODIFIER_GAME", (mod_game && *mod_game) ? mod_game : NULL},
         {"ALICEHUB_SYSTEM3_DATA_DIR", asset_dir},
+        {"ALICEHUB_MENU_FONT", menu_font},
     };
     wchar_t *child_env = build_child_env_block(overrides, sizeof(overrides) / sizeof(*overrides));
     if (!child_env) {

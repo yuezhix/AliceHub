@@ -118,7 +118,7 @@ static void draw(HubApp *app, size_t *focus, const HubGame *game)
     Details details = {app, game};
     char subtitle[64];
     snprintf(subtitle, sizeof(subtitle), "%s  /  LOCAL GAME", hub_engines[game->engine].label);
-    hub_heading(app, game->name, subtitle);
+    hub_heading(app, hub_game_title(game), subtitle);
     hub_list(app, count, *focus, item, &details);
     hub_hints_extra(app, *focus == PLAY ? "Start" : "Open", "Back", NULL, NULL, count > 5);
 }
@@ -167,7 +167,7 @@ static void boot_draw(HubApp *app, size_t *focus, const HubGame *game)
 {
     if (*focus > entries.count)
         *focus = selected;
-    hub_heading(app, "启动入口", game->name);
+    hub_heading(app, "启动入口", hub_game_title(game));
     hub_list(app, entries.count + 1, *focus, boot_item, NULL);
     hub_hints_extra(app, "Select", "Back", NULL, NULL, entries.count + 1 > 5);
 }
@@ -200,7 +200,7 @@ static void encoding_draw(HubApp *app, size_t *focus, const HubGame *game)
 {
     if (*focus >= HUB_ENCODING_COUNT)
         *focus = (size_t)selected_encoding;
-    hub_heading(app, "文字编码", game->name);
+    hub_heading(app, "文字编码", hub_game_title(game));
     hub_list(app, HUB_ENCODING_COUNT, *focus, encoding_item, NULL);
     hub_hints(app, "Select", "Back", NULL);
 }

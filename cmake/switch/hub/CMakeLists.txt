@@ -79,14 +79,16 @@ set(online_root "${CMAKE_CURRENT_LIST_DIR}/../../..")
 set(online_android "${online_root}/project/app/src/main")
 set(online_kotlin "${online_android}/java/io/github/kichikuou/xsystem4")
 set(online_catalog "${CMAKE_CURRENT_BINARY_DIR}/online_catalog.inc")
-add_custom_command(OUTPUT "${online_catalog}"
+set(game_titles "${CMAKE_CURRENT_BINARY_DIR}/game_titles.inc")
+add_custom_command(OUTPUT "${online_catalog}" "${game_titles}"
   COMMAND Python3::Interpreter "${CMAKE_CURRENT_LIST_DIR}/generate_online_catalog.py"
-    "${online_root}" "${online_catalog}"
+    "${online_root}" "${online_catalog}" "${game_titles}"
   DEPENDS generate_online_catalog.py "${online_kotlin}/GameCatalog.kt"
     "${online_kotlin}/OnlineInstaller.kt" "${online_android}/res/values/strings.xml"
+    "${online_android}/res/values-zh/strings.xml"
   VERBATIM)
 target_sources(AliceHub PRIVATE online.c online_download.c online_install.c online_manifest.c
-  "${online_catalog}")
+  game_titles.c "${online_catalog}" "${game_titles}")
 target_sources(AliceHub PRIVATE mods_screen.c mods_catalog.c mods_install.c)
 target_include_directories(AliceHub PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 

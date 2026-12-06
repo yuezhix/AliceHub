@@ -37,5 +37,30 @@ def generate(root):
     return "static const OnlineGame online_games[] = {\n" + "\n".join(rows) + "\n};\n"
 
 
+def generate_titles(root):
+    """Chinese titles for every catalog game, matched to library folders by
+    their default folder name or launcher .ain (desktop Hub only)."""
+    src = root / "project/app/src/main"
+    catalog = (src / "java/io/github/kichikuou/xsystem4/GameCatalog.kt").read_text(encoding="utf-8")
+    def load(path):
+        return {element.attrib["name"]: "".join(element.itertext())
+                for element in ET.parse(path).getroot() if element.tag == "string"}
+    strings_zh = load(src / "res/values-zh/strings.xml")
+    quote = lambda s: json.dumps(s, ensure_ascii=False)
+    rows = []
+    for key, body in re.findall(r"(ID_\w+) -> GameDescriptor\((.*?)\n {12}\)", catalog, re.S):
+        title = re.search(r"title = stringResolver\(R.string\.(\w+)\)", body)
+        folder = re.search(r'defaultDirName = "([^"]+)"', body)
+        ain = re.search(r'expectedAinName = "([^"]+)"', body)
+        if not title or not folder or title[1] not in strings_zh:
+            continue
+        zh = strings_zh[title[1]].replace(r"\'", "'")
+        rows.append(f"    {{{quote(folder[1])}, {quote(ain[1]) if ain else 'NULL'}, {quote(zh)}}},")
+    assert rows
+    return "static const GameTitle game_titles[] = {\n" + "\n".join(rows) + "\n};\n"
+
+
 if __name__ == "__main__":
     Path(sys.argv[2]).write_text(generate(Path(sys.argv[1])), encoding="utf-8")
+    if len(sys.argv) > 3:
+        Path(sys.argv[3]).write_text(generate_titles(Path(sys.argv[1])), encoding="utf-8")

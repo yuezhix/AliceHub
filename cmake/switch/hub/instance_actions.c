@@ -181,7 +181,7 @@ static void draw_choices(HubApp *app, size_t *focus, const HubGame *game, const 
     }
     if (*focus >= count)
         *focus = 0;
-    hub_heading(app, title, game->name);
+    hub_heading(app, title, hub_game_title(game));
     hub_list(app, count, *focus, list_item, items);
     hub_hints_extra(app, "Select", "Back", NULL, NULL, false);
 }

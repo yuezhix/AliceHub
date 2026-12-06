@@ -13,7 +13,16 @@ static const char *document_title;
 
 const char *support_tr(const char *zh, const char *ja, const char *en)
 {
+#ifdef ALICEHUB_DESKTOP_UI
+    /* The desktop Hub translates English labels when drawing them (ui_text.c),
+     * so these pages follow the interface language setting and use the same
+     * wording as the rest of the interface. */
+    (void)zh;
+    (void)ja;
+    return en;
+#else
     return language == CHINESE ? zh : language == JAPANESE ? ja : en;
+#endif
 }
 
 static const char *select_hint(void)
@@ -45,7 +54,7 @@ static void document_draw(HubApp *app, size_t *focus, const HubGame *game)
         *focus = 0;
     char page[64];
     snprintf(page, sizeof(page), "%s %zu / %zu", support_tr("页", "ページ", "Page"),
-             *focus / 5 + 1, (document.count + 4) / 5);
+             *focus / 5 + 1, document.count ? (document.count + 4) / 5 : 1);
     hub_heading(app, document_title, page);
     hub_list(app, document.count, *focus, doc_line, &document);
     hub_hints(app, NULL, support_back(), NULL);

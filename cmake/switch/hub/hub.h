@@ -67,6 +67,10 @@ int hub_game_font_mode(void);
 const HubGame *hub_library_game(HubApp *, size_t index);
 bool hub_set_game_font_mode(int mode);
 #endif
+/* Name shown for a library game: its Chinese catalog title on the desktop Hub
+ * in Chinese, otherwise the folder name. */
+const char *hub_game_title(const HubGame *game);
+bool hub_game_title_matches(const HubGame *game, const char *query);
 
 typedef struct { const char *title, *subtitle; } HubItem;
 typedef HubItem (*HubItems)(const void *, size_t);

@@ -14,6 +14,9 @@ typedef struct { const char *en, *zh; } UiPair;
 
 static const UiPair ui_pairs[] = {
     {"Font", "字体"},
+    {"Shortcut: %s", "快捷键：{1}"},
+    {"OK", "确定"},
+    {"Press Ctrl+F to edit your search or Esc to clear it.", "按 Ctrl+F 修改搜索，按 Esc 清除搜索。"},
     {"Bundled fonts", "内置字体"},
     {"System font (Microsoft YaHei)", "系统字体（微软雅黑）"},
     {"Font changed. Games use it next launch; restart AliceHub for the menus.", "字体已切换：游戏下次启动生效，界面需重启 AliceHub。"},

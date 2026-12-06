@@ -7,7 +7,11 @@
 static char query[257];
 static char selected_id[HUB_ID_SIZE];
 
+#ifdef ALICEHUB_DESKTOP_UI
+enum { ONLINE_DOWNLOAD, FIRST_GAME, GAME_COLUMNS = 6 };
+#else
 enum { ONLINE_DOWNLOAD, FIRST_GAME, GAME_COLUMNS = 4 };
+#endif
 
 typedef struct {
     const HubLibrary *library;
@@ -94,7 +98,11 @@ static void draw(HubApp *app, size_t *focus, const HubGame *unused)
         snprintf(subtitle, sizeof(subtitle), "ALL ENGINES  /  SORT: %s", sort);
     hub_library_heading(app, subtitle, *focus == ONLINE_DOWNLOAD);
     if (*query && !view.count)
+#ifdef ALICEHUB_DESKTOP_UI
+        hub_empty(app, "No matching games", "Press Ctrl+F to edit your search or Esc to clear it.");
+#else
         hub_empty(app, "No matching games", "Press X to edit your search or B to clear it.");
+#endif
     else
         hub_grid_art(app, view.count, *focus == ONLINE_DOWNLOAD ? SIZE_MAX : *focus - FIRST_GAME,
                      game_item, game_artwork, &view);
@@ -144,6 +152,14 @@ static bool input(HubApp *app, size_t *focus, const HubGame *unused, HubInput ev
     *focus = FIRST_GAME + game;
     return true;
 }
+
+#ifdef ALICEHUB_DESKTOP_UI
+const HubGame *hub_library_game(HubApp *app, size_t index)
+{
+    const LibraryView view = library_view(app);
+    return game_at(&view, index);
+}
+#endif
 
 bool hub_register_library_screen(HubApp *app)
 {

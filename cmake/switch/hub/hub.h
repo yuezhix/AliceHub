@@ -64,6 +64,7 @@ void hub_ui_language_load(void);
 bool hub_ui_set_language(int language);
 const char *hub_ui_tr(const char *text);
 int hub_game_font_mode(void);
+const HubGame *hub_library_game(HubApp *, size_t index);
 bool hub_set_game_font_mode(int mode);
 #endif
 

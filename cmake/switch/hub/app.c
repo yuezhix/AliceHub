@@ -28,9 +28,19 @@ typedef struct {
     size_t focus;
     HubGame game;
     bool has_game;
+#ifdef ALICEHUB_DESKTOP_UI
+    size_t scroll, seen_focus;   /* first visible row, focus at the last draw */
+#endif
 } Frame;
 
 enum { ARTWORK_CACHE_SLOTS = 24 };
+#ifdef ALICEHUB_DESKTOP_UI
+enum {
+    DESK_COLS = 6, DESK_ROWS = 2, DESK_CARD = 182, DESK_GAP = 12,
+    DESK_ART_W = 166, DESK_ART_H = 124,
+    DESK_ROW_H = 50, DESK_ROW_STEP = 54, DESK_LIST_ROWS = 7,
+};
+#endif
 
 typedef struct {
     char key[HUB_PATH_SIZE];
@@ -50,7 +60,10 @@ typedef enum {
     HIT_DIALOG_DISMISS,
     HIT_NAV_TAB,
     HIT_SETTINGS_CATEGORY,
-    HIT_SETTINGS_ITEM
+    HIT_SETTINGS_ITEM,
+    HIT_MENU_ITEM,
+    HIT_MENU_BACKDROP,
+    HIT_SCROLLBAR
 } HitKind;
 
 typedef struct {
@@ -58,9 +71,15 @@ typedef struct {
     HitKind kind;
     size_t index;
     HubInput input;
+#ifdef ALICEHUB_DESKTOP_UI
+    char tip[160];
+#endif
 } HitRect;
 
-enum { MAX_HITS = 48, MAX_CONTROLLERS = 8 };
+enum { MAX_HITS = 64, MAX_CONTROLLERS = 8 };
+#ifdef ALICEHUB_DESKTOP_UI
+typedef struct { const char *label; int kind; const char *screen_id; } MenuItem;
+#endif
 
 enum {
     PAD_UP        = 1u << 0,
@@ -110,6 +129,18 @@ struct HubApp {
     bool hover_valid;
     SDL_Cursor *cursor_arrow, *cursor_hand;
     SDL_Rect normal_rect;
+    Uint32 hover_since;
+    bool tip_drawn;
+    /* Scrollable region of the last frame (rows), for the mouse wheel. */
+    size_t scroll_rows, scroll_visible;
+    /* Context menu */
+    bool menu_open;
+    int menu_x, menu_y;
+    size_t menu_count, menu_focus;
+    MenuItem menu_items[16];
+    HubGame menu_game;
+    bool scroll_drag;
+    int scroll_track_y, scroll_track_h;
 #endif
 };
 
@@ -123,6 +154,21 @@ static void add_hit(HubApp *app, int x, int y, int w, int h, HitKind kind, size_
     if (app->hit_count < MAX_HITS)
         app->hits[app->hit_count++] = (HitRect){x, y, w, h, kind, index, input};
 }
+
+#ifdef ALICEHUB_DESKTOP_UI
+static void add_hit_tip(HubApp *app, int x, int y, int w, int h, HitKind kind, size_t index,
+                        HubInput input, const char *title, const char *detail)
+{
+    if (app->hit_count >= MAX_HITS)
+        return;
+    HitRect *hit = &app->hits[app->hit_count++];
+    *hit = (HitRect){x, y, w, h, kind, index, input, {0}};
+    if (title && detail && *detail)
+        snprintf(hit->tip, sizeof(hit->tip), "%s  ·  %s", title, detail);
+    else if (title)
+        snprintf(hit->tip, sizeof(hit->tip), "%s", title);
+}
+#endif
 
 static const HitRect *find_hit(const HubApp *app, int x, int y)
 {
@@ -264,10 +310,15 @@ void hub_add_hit_custom(HubApp *app, int x, int y, int w, int h, HubHitKind kind
     add_hit(app, x, y, w, h, k, index, HUB_CONFIRM);
 }
 
+static bool hub_mouse_over_any(const HubApp *app, int x, int y, int w, int h)
+{
+    return app->mouse_inside &&
+           app->mouse_x >= x && app->mouse_x < x + w && app->mouse_y >= y && app->mouse_y < y + h;
+}
+
 bool hub_mouse_over(const HubApp *app, int x, int y, int w, int h)
 {
-    return app->mouse_inside && !*app->dialog_title &&
-           app->mouse_x >= x && app->mouse_x < x + w && app->mouse_y >= y && app->mouse_y < y + h;
+    return !*app->dialog_title && !app->menu_open && hub_mouse_over_any(app, x, y, w, h);
 }
 
 void hub_toggle_fullscreen(HubApp *app) { toggle_fullscreen(app); }
@@ -329,22 +380,30 @@ static int text_width(const char *text, int ascii, int wide)
 
 static int hint_width(const char *key, const char *label)
 {
-    int w = 16 + (int)strlen(key) * 10 + 12 + text_width(label, 11, 20) + 20;
-    return w < 120 ? 120 : (w > 360 ? 360 : w);
+    (void)key;
+    int w = text_width(label, 11, 20) + 48;
+    return w < 112 ? 112 : (w > 340 ? 340 : w);
 }
 
+/* Desktop action button. The keyboard shortcut is shown as a hover tip. */
 static void hint_button(HubApp *app, int x, int w, const char *key, const char *label,
                         bool accent, HubInput input)
 {
     Picker *p = &app->picker;
-    const int y = 646, h = 48;
+    const int y = 650, h = 42;
     bool hot = hub_mouse_over(app, x, y, w, h);
-    unsigned fill = accent ? (hot ? 0xC6CEFF : PRIMARY) : (hot ? CHIP : SURFACE_VARIANT);
-    picker_panel(p, x, y, w, h, 14, fill);
-    picker_label(p, x + 16, y + 31, x + w - 8, 16, accent ? ON_PRIMARY : MUTED, key);
-    int text_x = x + 16 + (int)strlen(key) * 10 + 12;
-    picker_label(p, text_x, y + 31, x + w - 10, 19, accent ? ON_PRIMARY : INK, label);
-    add_hit(app, x, y, w, h, HIT_HINT, 0, input);
+    if (accent) {
+        picker_panel(p, x, y, w, h, 10, hot ? 0xC6CEFF : PRIMARY);
+    } else {
+        picker_panel(p, x, y, w, h, 10, hot ? 0x59617A : OUTLINE);
+        picker_panel(p, x + 1, y + 1, w - 2, h - 2, 9, hot ? CHIP : SURFACE_VARIANT);
+    }
+    int tw = text_width(label, 11, 20);
+    int tx = x + (w - tw) / 2;
+    picker_label(p, tx < x + 12 ? x + 12 : tx, y + 28, x + w - 10, 19, accent ? ON_PRIMARY : INK, label);
+    char tip[64];
+    snprintf(tip, sizeof(tip), "Shortcut: %s", key);
+    add_hit_tip(app, x, y, w, h, HIT_HINT, 0, input, tip, NULL);
 }
 #endif
 
@@ -407,7 +466,11 @@ static const u16 *visible_artwork(HubApp *app, size_t index, HubArtworkKey looku
     cached->cover = cover;
     cached->used = true;
     cached->last_used = ++app->artwork_clock;
+#ifdef ALICEHUB_DESKTOP_UI
+    cached->image = cover ? picker_art_cover(key, DESK_ART_W, DESK_ART_H) : picker_art_catalog(key, 40, 40);
+#else
     cached->image = cover ? picker_art_cover(key, ART_WIDTH, ART_HEIGHT) : picker_art_catalog(key, 48, 48);
+#endif
     return cached->image;
 }
 
@@ -602,20 +665,19 @@ void hub_hints_extra(HubApp *app, const char *confirm, const char *back, const c
     picker_panel(p, 0, 628, PICKER_WIDTH, 1, 0, OUTLINE);
     picker_panel(p, 0, 629, PICKER_WIDTH, 91, 0, SURFACE);
 #ifdef ALICEHUB_DESKTOP_UI
-    if (paging) {
-        hint_button(app, 64, hint_width("PgUp", "Previous page"), "PgUp", "Previous page", false, HUB_PREV_PAGE);
-        hint_button(app, 64 + hint_width("PgUp", "Previous page") + 12, hint_width("PgDn", "Next page"),
-                    "PgDn", "Next page", false, HUB_NEXT_PAGE);
-    }
+    /* Paging is done with the wheel, scrollbar or PgUp/PgDn on the desktop. */
+    (void)paging;
     const struct { const char *key, *label; bool accent; HubInput input; } right[] = {
         {"Esc", back, false, HUB_BACK},
         {"Enter", confirm, true, HUB_CONFIRM},
-        {"X", action, false, HUB_ACTION},
+        {"Ctrl+F", action, false, HUB_ACTION},
         {"Tab", secondary, false, HUB_SECONDARY},
     };
     int edge = 1216;
     for (size_t i = 0; i < sizeof(right) / sizeof(*right); ++i) {
         if (!right[i].label)
+            continue;
+        if (right[i].input == HUB_BACK && app->depth <= 1 && !strcmp(right[i].label, "Exit"))
             continue;
         int w = hint_width(right[i].key, right[i].label);
         edge -= w;
@@ -660,8 +722,125 @@ void hub_empty(HubApp *app, const char *title, const char *detail)
     picker_label(p, 322, 426, 1070, 22, MUTED, detail);
 }
 
+#ifdef ALICEHUB_DESKTOP_UI
+/* Keep the focused row visible, but let the wheel scroll freely otherwise. */
+static size_t desk_first_row(HubApp *app, size_t focus_row, bool has_focus, size_t rows, size_t visible)
+{
+    Frame *top = &app->stack[app->depth - 1];
+    size_t first = top->scroll;
+    if (has_focus && top->seen_focus != focus_row) {
+        if (focus_row < first)
+            first = focus_row;
+        else if (focus_row >= first + visible)
+            first = focus_row - visible + 1;
+    }
+    top->seen_focus = has_focus ? focus_row : (size_t)-1;
+    if (rows <= visible)
+        first = 0;
+    else if (first > rows - visible)
+        first = rows - visible;
+    top->scroll = first;
+    app->scroll_rows = rows;
+    app->scroll_visible = visible;
+    return first;
+}
+
+static void desk_scrollbar(HubApp *app, int x, int y, int h, size_t first, size_t rows, size_t visible)
+{
+    if (rows <= visible)
+        return;
+    Picker *p = &app->picker;
+    picker_panel(p, x, y, 8, h, 4, SURFACE_VARIANT);
+    int thumb = (int)((size_t)h * visible / rows);
+    if (thumb < 28)
+        thumb = 28;
+    int ty = y + (int)((size_t)(h - thumb) * first / (rows - visible));
+    picker_panel(p, x, ty, 8, thumb, 4, hub_mouse_over(app, x - 6, y, 20, h) ? PRIMARY : MUTED);
+    add_hit(app, x - 6, y, 20, h, HIT_SCROLLBAR, (size_t)h, HUB_CONFIRM);
+}
+
+static void desk_monogram(Picker *p, int x, int y, int w, int h, const char *name)
+{
+    picker_panel(p, x, y, w, h, 10, SURFACE_VARIANT);
+    char mono[8] = {0};
+    if (name && *name) {
+        u32 cp;
+        ssize_t n = decode_utf8(&cp, (const u8 *)name);
+        if (n > 0 && n < (ssize_t)sizeof(mono))
+            memcpy(mono, name, (size_t)n);
+        if (n == 1)
+            mono[0] = (char)toupper((unsigned char)mono[0]);
+    }
+    picker_label(p, x + w / 2 - 18, y + h / 2 + 20, x + w, 48, MUTED, mono);
+}
+
+static void desk_grid(HubApp *app, size_t count, size_t focus, HubItems items, HubArtworkKey artwork, const void *data)
+{
+    Picker *p = &app->picker;
+    size_t rows = (count + DESK_COLS - 1) / DESK_COLS;
+    size_t first = desk_first_row(app, focus < count ? focus / DESK_COLS : 0, focus < count, rows, DESK_ROWS);
+    for (size_t i = first * DESK_COLS; i < count && i < (first + DESK_ROWS) * DESK_COLS; ++i) {
+        int x = 64 + (int)(i % DESK_COLS) * (DESK_CARD + DESK_GAP);
+        int y = 242 + (int)(i / DESK_COLS - first) * (DESK_CARD + DESK_GAP);
+        bool active = i == focus, hot = hub_mouse_over(app, x, y, DESK_CARD, DESK_CARD);
+        HubItem item = items(data, i);
+        picker_panel(p, x, y, DESK_CARD, DESK_CARD, 14, active ? PRIMARY : hot ? 0x59617A : OUTLINE);
+        picker_panel(p, x + 2, y + 2, DESK_CARD - 4, DESK_CARD - 4, 12,
+                     active ? CHIP : hot ? SURFACE_VARIANT : SURFACE);
+        const u16 *image = visible_artwork(app, i, artwork, data, true);
+        if (image)
+            picker_image(p, x + 8, y + 8, DESK_ART_W, DESK_ART_H, 10, image);
+        else
+            desk_monogram(p, x + 8, y + 8, DESK_ART_W, DESK_ART_H, item.title);
+        picker_label(p, x + 10, y + 156, x + DESK_CARD - 8, 17, INK, item.title);
+        if (item.subtitle)
+            picker_label(p, x + 10, y + 175, x + DESK_CARD - 8, 13, MUTED, item.subtitle);
+        add_hit_tip(app, x, y, DESK_CARD, DESK_CARD, HIT_GRID_CARD, i, HUB_CONFIRM, item.title, item.subtitle);
+    }
+    desk_scrollbar(app, 1226, 242, DESK_ROWS * DESK_CARD + DESK_GAP, first, rows, DESK_ROWS);
+    char position[52];
+    if (focus < count)
+        snprintf(position, sizeof(position), "%zu of %zu", focus + 1, count);
+    else
+        snprintf(position, sizeof(position), "%zu games", count);
+    picker_label(p, 1070, 223, 1216, 21, MUTED, position);
+}
+
+static void desk_list(HubApp *app, size_t count, size_t focus, HubItems items, HubArtworkKey artwork, const void *data)
+{
+    Picker *p = &app->picker;
+    size_t first = desk_first_row(app, focus, focus < count, count, DESK_LIST_ROWS);
+    for (size_t i = first; i < count && i < first + DESK_LIST_ROWS; ++i) {
+        int y = 239 + (int)(i - first) * DESK_ROW_STEP;
+        HubItem item = items(data, i);
+        bool active = i == focus, hot = hub_mouse_over(app, 64, y, 1152, DESK_ROW_H);
+        if (active) {
+            picker_panel(p, 64, y, 1152, DESK_ROW_H, 10, PRIMARY);
+            picker_panel(p, 66, y + 2, 1148, DESK_ROW_H - 4, 8, CHIP);
+        } else {
+            picker_panel(p, 64, y, 1152, DESK_ROW_H, 10, hot ? SURFACE_VARIANT : SURFACE);
+        }
+        const u16 *image = visible_artwork(app, i, artwork, data, false);
+        if (image)
+            picker_image(p, 74, y + 5, 40, 40, 6, image);
+        picker_label(p, artwork ? 128 : 84, y + 33, 850, 21, INK, item.title);
+        if (item.subtitle)
+            picker_label(p, 870, y + 32, 1196, 17, MUTED, item.subtitle);
+        add_hit_tip(app, 64, y, 1152, DESK_ROW_H, HIT_LIST_ROW, i, HUB_CONFIRM,
+                    strlen(item.title) > 60 ? item.title : NULL, NULL);
+    }
+    desk_scrollbar(app, 1226, 239, DESK_LIST_ROWS * DESK_ROW_STEP - 4, first, count, DESK_LIST_ROWS);
+}
+#endif
+
 void hub_grid_art(HubApp *app, size_t count, size_t focus, HubItems items, HubArtworkKey artwork, const void *data)
 {
+#ifdef ALICEHUB_DESKTOP_UI
+    if (count) {
+        desk_grid(app, count, focus, items, artwork, data);
+        return;
+    }
+#endif
     Picker *p = &app->picker;
     if (!count) {
         char empty_detail[160];
@@ -704,6 +883,10 @@ void hub_grid(HubApp *app, size_t count, size_t focus, HubItems items, const voi
 
 void hub_list_art(HubApp *app, size_t count, size_t focus, HubItems items, HubArtworkKey artwork, const void *data)
 {
+#ifdef ALICEHUB_DESKTOP_UI
+    desk_list(app, count, focus, items, artwork, data);
+    return;
+#endif
     Picker *p = &app->picker;
     const size_t page = 5;
     size_t first = focus < count ? focus / page * page : 0;
@@ -728,11 +911,107 @@ void hub_list(HubApp *app, size_t count, size_t focus, HubItems items, const voi
     hub_list_art(app, count, focus, items, NULL, data);
 }
 
+#ifdef ALICEHUB_DESKTOP_UI
+enum { MENU_LAUNCH, MENU_DETAILS, MENU_SCREEN };
+enum { MENU_W = 280, MENU_ITEM_H = 40 };
+
+static void menu_close(HubApp *app)
+{
+    app->menu_open = false;
+    app->dirty = true;
+}
+
+static void menu_open_for_game(HubApp *app, const HubGame *game, int x, int y)
+{
+    if (!game)
+        return;
+    app->menu_game = *game;
+    app->menu_count = 0;
+    app->menu_items[app->menu_count++] = (MenuItem){"Start game", MENU_LAUNCH, NULL};
+    app->menu_items[app->menu_count++] = (MenuItem){"Details", MENU_DETAILS, NULL};
+    const HubActionEntry *entry;
+    for (size_t i = 0; app->menu_count < sizeof(app->menu_items) / sizeof(*app->menu_items) &&
+                       (entry = hub_action_entry(app, HUB_DETAIL_ACTION, &app->menu_game, i)); ++i)
+        if (entry->label && *entry->label)
+            app->menu_items[app->menu_count++] =
+                (MenuItem){entry->label, MENU_SCREEN, entry->screen_id};
+    int h = (int)app->menu_count * MENU_ITEM_H + 12;
+    if (x + MENU_W > PICKER_WIDTH - 8)
+        x = PICKER_WIDTH - 8 - MENU_W;
+    if (y + h > PICKER_HEIGHT - 8)
+        y = PICKER_HEIGHT - 8 - h;
+    app->menu_x = x < 8 ? 8 : x;
+    app->menu_y = y < 8 ? 8 : y;
+    app->menu_focus = 0;
+    app->menu_open = true;
+    app->dirty = true;
+}
+
+static void menu_run(HubApp *app, size_t index)
+{
+    if (index >= app->menu_count)
+        return;
+    HubGame game = app->menu_game;
+    int kind = app->menu_items[index].kind;
+    const char *screen = app->menu_items[index].screen_id;
+    menu_close(app);
+    if (kind == MENU_LAUNCH)
+        hub_launch(app, &game);
+    else if (kind == MENU_DETAILS)
+        hub_push(app, "details", &game);
+    else if (screen)
+        hub_push(app, screen, &game);
+}
+
+static void draw_menu(HubApp *app)
+{
+    Picker *p = &app->picker;
+    add_hit(app, 0, 0, PICKER_WIDTH, PICKER_HEIGHT, HIT_MENU_BACKDROP, 0, HUB_BACK);
+    int h = (int)app->menu_count * MENU_ITEM_H + 12;
+    picker_panel(p, app->menu_x + 4, app->menu_y + 6, MENU_W, h, 12, 0x08090C);
+    picker_panel(p, app->menu_x, app->menu_y, MENU_W, h, 12, OUTLINE);
+    picker_panel(p, app->menu_x + 1, app->menu_y + 1, MENU_W - 2, h - 2, 11, SURFACE_VARIANT);
+    for (size_t i = 0; i < app->menu_count; ++i) {
+        int y = app->menu_y + 6 + (int)i * MENU_ITEM_H;
+        bool hot = hub_mouse_over_any(app, app->menu_x + 6, y, MENU_W - 12, MENU_ITEM_H);
+        if (hot || i == app->menu_focus)
+            picker_panel(p, app->menu_x + 6, y, MENU_W - 12, MENU_ITEM_H, 8, hot ? CHIP : 0x313849);
+        picker_label(p, app->menu_x + 22, y + 27, app->menu_x + MENU_W - 12, 18,
+                     i == 0 ? PRIMARY : INK, app->menu_items[i].label);
+        add_hit(app, app->menu_x + 6, y, MENU_W - 12, MENU_ITEM_H, HIT_MENU_ITEM, i, HUB_CONFIRM);
+    }
+}
+
+static void draw_tooltip(HubApp *app)
+{
+    if (!app->hover_valid || !app->hover.tip[0] || app->menu_open || *app->dialog_title ||
+        SDL_GetTicks() - app->hover_since < 550)
+        return;
+    Picker *p = &app->picker;
+    const char *tip = hub_ui_tr(app->hover.tip);
+    int w = text_width(tip, 10, 18) + 28;
+    if (w > 760)
+        w = 760;
+    int x = app->mouse_x + 14, y = app->mouse_y + 22;
+    if (x + w > PICKER_WIDTH - 8)
+        x = PICKER_WIDTH - 8 - w;
+    if (y + 36 > PICKER_HEIGHT - 8)
+        y = app->mouse_y - 44;
+    picker_panel(p, x, y, w, 36, 8, OUTLINE);
+    picker_panel(p, x + 1, y + 1, w - 2, 34, 7, 0x10131A);
+    picker_label(p, x + 14, y + 24, x + w - 10, 16, INK, tip);
+    app->tip_drawn = true;
+}
+#endif
+
 static void draw_frame_contents(HubApp *app)
 {
     app->loaded_artwork = false;
 #ifdef ALICEHUB_LINUX
     app->hit_count = 0;
+#endif
+#ifdef ALICEHUB_DESKTOP_UI
+    app->scroll_rows = app->scroll_visible = 0;
 #endif
     Picker *p = &app->picker;
     picker_begin(p, false);
@@ -769,7 +1048,7 @@ static void draw_frame_contents(HubApp *app)
         picker_label(p, 260, 365, 1020, 22, INK, app->dialog_detail);
         picker_panel(p, 260, 401, 164, 45, 16, PRIMARY);
 #ifdef ALICEHUB_DESKTOP_UI
-        picker_label(p, 278, 431, 415, 20, ON_PRIMARY, "Enter   OK");
+        picker_label(p, 318, 431, 415, 20, ON_PRIMARY, "OK");
 #else
         picker_label(p, 278, 431, 415, 20, ON_PRIMARY, "A   Dismiss");
 #endif
@@ -777,6 +1056,12 @@ static void draw_frame_contents(HubApp *app)
         add_hit(app, 222, 242, 836, 240, HIT_DIALOG_DISMISS, 0, HUB_CONFIRM);
 #endif
     }
+#ifdef ALICEHUB_DESKTOP_UI
+    if (app->menu_open && !*app->dialog_title)
+        draw_menu(app);
+    app->tip_drawn = false;
+    draw_tooltip(app);
+#endif
 }
 
 static void draw_frame(HubApp *app)
@@ -1008,6 +1293,19 @@ bool hub_app_text_prompt_modal(HubApp *app, const char *header, const char *guid
 static void dispatch(HubApp *app, HubInput input)
 {
     app->dirty = true;
+#ifdef ALICEHUB_DESKTOP_UI
+    if (app->menu_open && !*app->dialog_title) {
+        if (input == HUB_UP && app->menu_focus > 0)
+            --app->menu_focus;
+        else if (input == HUB_DOWN && app->menu_focus + 1 < app->menu_count)
+            ++app->menu_focus;
+        else if (input == HUB_CONFIRM)
+            menu_run(app, app->menu_focus);
+        else if (input == HUB_BACK || input == HUB_LEFT)
+            menu_close(app);
+        return;
+    }
+#endif
     if (*app->dialog_title) {
         if (input == HUB_CONFIRM || input == HUB_BACK) {
             *app->dialog_title = 0;
@@ -1019,8 +1317,14 @@ static void dispatch(HubApp *app, HubInput input)
     if (top->screen->input &&
         top->screen->input(app, &top->focus, top->has_game ? &top->game : NULL, input))
         return;
+#ifdef ALICEHUB_DESKTOP_UI
+    /* Closing the window quits on the desktop; Esc on the library does not. */
+    if (input == HUB_BACK)
+        hub_pop(app);
+#else
     if (input == HUB_BACK && !hub_pop(app))
         app->running = false;
+#endif
 }
 
 #ifdef ALICEHUB_DESKTOP_UI
@@ -1058,10 +1362,213 @@ static void update_hover(HubApp *app)
         app->hover_valid = valid;
         if (valid)
             app->hover = *hit;
+        app->hover_since = SDL_GetTicks();
         app->dirty = true;
-        SDL_Cursor *cursor = valid ? app->cursor_hand : app->cursor_arrow;
+        bool hand = valid && hit->kind != HIT_MENU_BACKDROP;
+        SDL_Cursor *cursor = hand ? app->cursor_hand : app->cursor_arrow;
         if (cursor)
             SDL_SetCursor(cursor);
+    }
+}
+
+
+/* ---- Desktop mouse and keyboard ---------------------------------------- */
+static bool top_is(const HubApp *app, const char *prefix)
+{
+    return app->depth > 0 && !strncmp(app->stack[app->depth - 1].screen->id, prefix, strlen(prefix));
+}
+
+static void scroll_to_pointer(HubApp *app, int y)
+{
+    if (app->scroll_rows <= app->scroll_visible || app->scroll_track_h <= 0)
+        return;
+    Frame *top = &app->stack[app->depth - 1];
+    int rel = y - app->scroll_track_y;
+    if (rel < 0)
+        rel = 0;
+    if (rel > app->scroll_track_h)
+        rel = app->scroll_track_h;
+    size_t range = app->scroll_rows - app->scroll_visible;
+    size_t target = (size_t)rel * range / (size_t)app->scroll_track_h;
+    if (target != top->scroll) {
+        top->scroll = target;
+        app->dirty = true;
+    }
+}
+
+static void open_menu_for_card(HubApp *app, size_t index, int x, int y)
+{
+    if (!top_is(app, "library"))
+        return;
+    const HubGame *game = hub_library_game(app, index);
+    if (!game)
+        return;
+    app->stack[app->depth - 1].focus = 1 + index;
+    menu_open_for_game(app, game, x, y);
+}
+
+static bool desktop_key(HubApp *app, SDL_Keycode sym, SDL_Keymod mod, bool rep)
+{
+    bool ctrl = (mod & KMOD_CTRL) != 0, alt = (mod & KMOD_ALT) != 0, shift = (mod & KMOD_SHIFT) != 0;
+    if (rep && (sym == SDLK_F5 || sym == SDLK_APPLICATION || sym == SDLK_F10))
+        return true;
+    if (sym == SDLK_F5) {
+        if (!app->menu_open && !*app->dialog_title)
+            hub_toast(app, hub_refresh_library(app) ? "Game library refreshed" : "Could not scan the game library");
+        return true;
+    }
+    if (alt && sym == SDLK_LEFT) {
+        dispatch(app, HUB_BACK);
+        return true;
+    }
+    if (sym == SDLK_APPLICATION || (shift && sym == SDLK_F10)) {
+        if (app->menu_open) {
+            menu_close(app);
+        } else if (top_is(app, "library")) {
+            size_t focus = app->stack[app->depth - 1].focus;
+            for (size_t i = 0; focus >= 1 && focus != (size_t)-1 && i < app->hit_count; ++i) {
+                const HitRect *h = &app->hits[i];
+                if (h->kind == HIT_GRID_CARD && h->index == focus - 1) {
+                    open_menu_for_card(app, h->index, h->x + h->w / 2, h->y + h->h / 2);
+                    break;
+                }
+            }
+        }
+        return true;
+    }
+    /* Gamepad-style letter bindings are not used on the desktop. */
+    if (!ctrl && !alt && (sym == SDLK_w || sym == SDLK_a || sym == SDLK_s || sym == SDLK_d ||
+                          sym == SDLK_q || sym == SDLK_e || sym == SDLK_y))
+        return true;
+    return false;
+}
+
+static void desktop_motion(HubApp *app, const SDL_MouseMotionEvent *m)
+{
+    app->mouse_x = m->x;
+    app->mouse_y = m->y;
+    app->mouse_inside = true;
+    if (app->scroll_drag) {
+        if (m->state & SDL_BUTTON_LMASK)
+            scroll_to_pointer(app, m->y);
+        else
+            app->scroll_drag = false;
+    }
+    update_hover(app);
+    if (*app->dialog_title || app->menu_open || app->depth == 0)
+        return;
+    const HitRect *hit = find_hit(app, m->x, m->y);
+    if (hit && hit->kind == HIT_SETTINGS_ITEM) {
+        Frame *top = &app->stack[app->depth - 1];
+        hub_settings_pick_item(app, &top->focus, hit->index, false);
+    }
+}
+
+static void desktop_mouse_down(HubApp *app, const SDL_MouseButtonEvent *b)
+{
+    if (*app->dialog_title) {
+        if (b->button == SDL_BUTTON_LEFT || b->button == SDL_BUTTON_RIGHT)
+            dispatch(app, HUB_CONFIRM);
+        return;
+    }
+    const HitRect *hit = find_hit(app, b->x, b->y);
+    if (app->menu_open) {
+        if (b->button == SDL_BUTTON_LEFT && hit && hit->kind == HIT_MENU_ITEM)
+            menu_run(app, hit->index);
+        else
+            menu_close(app);
+        return;
+    }
+    if (app->depth == 0)
+        return;
+    Frame *top = &app->stack[app->depth - 1];
+    if (b->button == SDL_BUTTON_X1) {
+        dispatch(app, HUB_BACK);
+        return;
+    }
+    if (b->button == SDL_BUTTON_RIGHT) {
+        if (hit && hit->kind == HIT_GRID_CARD && top_is(app, "library"))
+            open_menu_for_card(app, hit->index, b->x, b->y);
+        else
+            dispatch(app, HUB_BACK);
+        return;
+    }
+    if (b->button != SDL_BUTTON_LEFT || !hit)
+        return;
+    bool twice = b->clicks >= 2;
+    switch (hit->kind) {
+    case HIT_ONLINE_BANNER:
+        top->focus = 0;
+        dispatch(app, HUB_CONFIRM);
+        break;
+    case HIT_GRID_CARD: {
+        bool library = top_is(app, "library");
+        top->focus = (library ? 1 : 0) + hit->index;
+        app->dirty = true;
+        if (twice) {
+            const HubGame *game = library ? hub_library_game(app, hit->index) : NULL;
+            if (game) {
+                HubGame copy = *game;
+                hub_launch(app, &copy);
+            } else {
+                dispatch(app, HUB_CONFIRM);
+            }
+        }
+        break;
+    }
+    case HIT_LIST_ROW:
+        top->focus = hit->index;
+        app->dirty = true;
+        /* File browsing: click selects, double-click opens. Menus act on one click. */
+        if (!top_is(app, "local-import") || twice)
+            dispatch(app, HUB_CONFIRM);
+        break;
+    case HIT_SCROLLBAR:
+        app->scroll_track_y = hit->y;
+        app->scroll_track_h = hit->h;
+        app->scroll_drag = true;
+        scroll_to_pointer(app, b->y);
+        break;
+    case HIT_HINT:
+        dispatch(app, hit->input);
+        break;
+    case HIT_DIALOG_DISMISS:
+        dispatch(app, HUB_CONFIRM);
+        break;
+    case HIT_NAV_TAB:
+        nav_to(app, (int)hit->index);
+        break;
+    case HIT_SETTINGS_CATEGORY:
+        hub_settings_pick_category(app, &top->focus, hit->index);
+        app->dirty = true;
+        break;
+    case HIT_SETTINGS_ITEM:
+        hub_settings_pick_item(app, &top->focus, hit->index, true);
+        app->dirty = true;
+        break;
+    default:
+        break;
+    }
+}
+
+static void desktop_wheel(HubApp *app, int dy)
+{
+    if (!dy || app->menu_open || *app->dialog_title || app->depth == 0)
+        return;
+    if (app->scroll_rows > app->scroll_visible) {
+        Frame *top = &app->stack[app->depth - 1];
+        size_t max = app->scroll_rows - app->scroll_visible;
+        size_t next = top->scroll;
+        if (dy > 0)
+            next = next > 0 ? next - 1 : 0;
+        else
+            next = next < max ? next + 1 : max;
+        if (next != top->scroll) {
+            top->scroll = next;
+            app->dirty = true;
+        }
+    } else {
+        dispatch(app, dy > 0 ? HUB_UP : HUB_DOWN);
     }
 }
 
@@ -1156,8 +1663,11 @@ static bool ui_snapshot(HubApp *app)
         Frame *top = &app->stack[app->depth - 1];
         if (hit && hit->kind == HIT_SETTINGS_ITEM)
             hub_settings_pick_item(app, &top->focus, hit->index, false);
-        else if (hit && hit->kind == HIT_LIST_ROW)
-            top->focus = hit->index;
+        else if (hit && hit->kind == HIT_GRID_CARD && getenv("ALICEHUB_UI_SNAPSHOT_MENU"))
+            open_menu_for_card(app, hit->index, app->mouse_x, app->mouse_y);
+        draw_frame_contents(app);
+        update_hover(app);
+        app->hover_since = SDL_GetTicks() - 1000;
         draw_frame_contents(app);
     }
     FILE *f = fopen(out, "wb");
@@ -1321,6 +1831,8 @@ int main(int argc, char **argv)
                 } else if (ctrl && sym == SDLK_f && !rep) {
                     dispatch(&app, HUB_ACTION);
 #ifdef ALICEHUB_DESKTOP_UI
+                } else if (desktop_key(&app, sym, mod, rep)) {
+                    /* handled */
                 } else if (ctrl && !rep && sym >= SDLK_1 && sym <= SDLK_4) {
                     nav_to(&app, (int)(sym - SDLK_1));
                 } else if (ctrl && !rep && sym == SDLK_COMMA) {
@@ -1354,10 +1866,8 @@ int main(int argc, char **argv)
             }
             case SDL_MOUSEMOTION: {
 #ifdef ALICEHUB_DESKTOP_UI
-                app.mouse_x = ev.motion.x;
-                app.mouse_y = ev.motion.y;
-                app.mouse_inside = true;
-                update_hover(&app);
+                desktop_motion(&app, &ev.motion);
+                break;
 #endif
                 if (*app.dialog_title || app.depth == 0)
                     break;
@@ -1387,6 +1897,10 @@ int main(int argc, char **argv)
                 break;
             }
             case SDL_MOUSEBUTTONDOWN: {
+#ifdef ALICEHUB_DESKTOP_UI
+                desktop_mouse_down(&app, &ev.button);
+                break;
+#endif
                 if (ev.button.button == SDL_BUTTON_RIGHT) {
                     dispatch(&app, HUB_BACK);
                     break;
@@ -1435,12 +1949,21 @@ int main(int argc, char **argv)
 #endif
                 break;
             }
+#ifdef ALICEHUB_DESKTOP_UI
+            case SDL_MOUSEBUTTONUP:
+                app.scroll_drag = false;
+                break;
+            case SDL_MOUSEWHEEL:
+                desktop_wheel(&app, ev.wheel.y);
+                break;
+#else
             case SDL_MOUSEWHEEL:
                 if (ev.wheel.y > 0)
                     dispatch(&app, HUB_UP);
                 else if (ev.wheel.y < 0)
                     dispatch(&app, HUB_DOWN);
                 break;
+#endif
             default:
                 break;
             }
@@ -1475,6 +1998,11 @@ int main(int argc, char **argv)
                 }
             }
         }
+#ifdef ALICEHUB_DESKTOP_UI
+        if (app.hover_valid && app.hover.tip[0] && !app.tip_drawn && !app.menu_open &&
+            SDL_GetTicks() - app.hover_since >= 550)
+            app.dirty = true;
+#endif
         if (app.running) {
             hub_poll_update_check(&app);
             bool static_screen = app.depth > 0 && screen_is_static(app.stack[app.depth - 1].screen->id);

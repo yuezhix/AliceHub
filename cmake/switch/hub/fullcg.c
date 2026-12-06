@@ -2,7 +2,8 @@
  * No full-CG saves are bundled or linked: there is no stable source for them.
  * The screen searches the web for one, opens the save manager's Import folder
  * for the downloaded files, and merges them into the active saves (existing
- * saves are backed up first). Games with a built-in unlock are pointed to it.
+ * saves are backed up first). Games with a built-in unlock are pointed to it;
+ * that includes any title whose .ain has the generic unlock the engine runs.
  * Only built with ALICEHUB_DESKTOP_UI. */
 #ifdef ALICEHUB_DESKTOP_UI
 #include "hub.h"
@@ -10,16 +11,18 @@
 #include "save_store.h"
 #include "save_storage.h"
 
+#include <dirent.h>
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
+#include "system4/ain.h"
 
 #define FULLCG_SCREEN "fullcg"
 
 void hub_save_manager_request(HubApp *app, const HubGame *game, HubSaveOp op);
 
 enum { SEARCH_ZH, SEARCH_JA, OPEN_IMPORT, RUN_IMPORT, BUILTIN, ROW_COUNT };
-typedef enum { BUILTIN_NONE, BUILTIN_EDITOR, BUILTIN_INGAME } Builtin;
+typedef enum { BUILTIN_NONE, BUILTIN_EDITOR, BUILTIN_INGAME, BUILTIN_MENU } Builtin;
 
 static bool contains_icase(const char *text, const char *needle)
 {
@@ -38,18 +41,61 @@ static bool name_has(const char *name, const char *const *needles, size_t n)
     return false;
 }
 
+/* Same check as the engine's generic unlock (xsystem4/src/modifier_cgunlock.inc):
+ * the game ships its own "set every CG flag" method on a global manager. */
+static bool ain_has_unlock(const char *path)
+{
+    int error = 0;
+    struct ain *ain = ain_open(path, &error);
+    if (!ain)
+        return false;
+    int st = ain_get_struct(ain, "tagGlobalDataManager");
+    bool found = false;
+    for (int i = 0; st >= 0 && !found && i < ain->nr_globals; ++i) {
+        const struct ain_type *t = &ain->globals[i].type;
+        found = (t->data == AIN_STRUCT || t->data == AIN_REF_STRUCT) && t->struc == st;
+    }
+    found = found && (ain_get_function(ain, "tagGlobalDataManager@setAllCgFlag") >= 0 ||
+                      ain_get_function(ain, "tagGlobalDataManager@setAllKaisoFlag") >= 0);
+    ain_free(ain);
+    return found;
+}
+
+static bool game_has_menu_unlock(const char *dir)
+{
+    static char cached_dir[HUB_PATH_SIZE];
+    static bool cached;
+    if (!strcmp(cached_dir, dir))
+        return cached;
+    cached = false;
+    DIR *d = opendir(dir);
+    for (struct dirent *e; d && !cached && (e = readdir(d));) {
+        size_t n = strlen(e->d_name);
+        char path[HUB_PATH_SIZE];
+        if (n > 4 && !strcasecmp(e->d_name + n - 4, ".ain") &&
+            snprintf(path, sizeof(path), "%s/%s", dir, e->d_name) < (int)sizeof(path))
+            cached = ain_has_unlock(path);
+    }
+    if (d)
+        closedir(d);
+    snprintf(cached_dir, sizeof(cached_dir), "%s", dir);
+    return cached;
+}
+
 static Builtin builtin_kind(const HubGame *game)
 {
     char dir[HUB_PATH_SIZE];
-    if (game->engine != HUB_XSYSTEM4)
+    if (game->engine != HUB_XSYSTEM4 || !hub_game_path(hub_root(), game, dir))
         return BUILTIN_NONE;
-    if (hub_game_path(hub_root(), game, dir) && hub_save_supported(dir))
+    if (hub_save_supported(dir))
         return BUILTIN_EDITOR;
     static const char *const ingame[] = {
         "sengokurance", "sengoku rance", "sengoku_rance", "戦国ランス", "战国兰斯",
         "rance02", "rance 02", "rance_02", "ランス02", "ランス０２", "兰斯02", "兰斯０２",
     };
-    return name_has(game->name, ingame, sizeof(ingame) / sizeof(*ingame)) ? BUILTIN_INGAME : BUILTIN_NONE;
+    if (name_has(game->name, ingame, sizeof(ingame) / sizeof(*ingame)))
+        return BUILTIN_INGAME;
+    return game_has_menu_unlock(dir) ? BUILTIN_MENU : BUILTIN_NONE;
 }
 
 static size_t row_count(const HubGame *game)
@@ -104,9 +150,11 @@ static HubItem item(const void *data, size_t index)
     case OPEN_IMPORT: return (HubItem){"Open import folder", "Extract the downloaded save here"};
     case RUN_IMPORT: return (HubItem){"Install full-CG save", "Merges into this game's saves; backs up first"};
     default:
-        return builtin_kind(game) == BUILTIN_EDITOR
-            ? (HubItem){"Built-in full unlock", "Save editor > Install full unlock"}
-            : (HubItem){"Built-in CG unlock", "In-game menu > Unlock All CG"};
+        switch (builtin_kind(game)) {
+        case BUILTIN_EDITOR: return (HubItem){"Built-in full unlock", "Save editor > Install full unlock"};
+        case BUILTIN_MENU: return (HubItem){"Built-in CG unlock", "In game: F1 > Unlock all CG & replays"};
+        default: return (HubItem){"Built-in CG unlock", "In game: F1 > Live modifiers > Unlock All CG"};
+        }
     }
 }
 
@@ -147,11 +195,19 @@ static bool input(HubApp *app, size_t *focus, const HubGame *game, HubInput even
         hub_save_manager_request(app, game, HUB_SAVE_IMPORT);
         break;
     case BUILTIN:
-        if (builtin_kind(game) == BUILTIN_EDITOR)
+        switch (builtin_kind(game)) {
+        case BUILTIN_EDITOR:
             hub_push(app, "save-editor.menu", game);
-        else
+            break;
+        case BUILTIN_MENU:
             hub_dialog(app, "Built-in CG unlock",
-                       "Start the game, open the in-game menu and choose Unlock All CG.");
+                       "Start the game, reach the title screen, press F1 and choose Unlock all CG & replays.");
+            break;
+        default:
+            hub_dialog(app, "Built-in CG unlock",
+                       "Start the game, press F1, open Live modifiers and choose Unlock All CG.");
+            break;
+        }
         break;
     }
     hub_wait_for_release(app);

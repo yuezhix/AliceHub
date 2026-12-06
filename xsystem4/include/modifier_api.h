@@ -29,6 +29,8 @@ bool modifier_api_write_global_save_mod(const char *global_path, const char *col
 
 /* Running game ("rance10", "dohnadohna", ...), or "" before a game is identified. */
 const char *modifier_api_current_game(void);
+/* True when the running game has its own "unlock all CG/replay" routine; queue {"unlockAllCg":true} to run it. */
+bool modifier_api_cg_unlock_available(void);
 char *modifier_api_get_live_state_json(void);
 void modifier_api_set_config_path(const char *path);
 void modifier_api_apply_live_action(const char *action_json);

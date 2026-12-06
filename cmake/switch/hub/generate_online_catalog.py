@@ -6,6 +6,27 @@ import sys
 import xml.etree.ElementTree as ET
 
 
+# Chinese names for titles that values-zh leaves in Latin script. Used only by
+# the desktop Hub (Android keeps its own strings).
+ZH_OVERRIDES = {
+    "HUSHABY BABY": "摇篮曲 HUSHABY BABY",
+    "Dr.STOP!": "时间停止 Dr.STOP!",
+    "DALK": "达尔克 DALK",
+    "Only You -Re Cross-": "Only You 世纪末的朱丽叶们 -Re Cross-",
+    "AliveZ": "生还者 AliveZ",
+    "DUNGEONS & DOLLS": "地下城与人偶 DUNGEONS & DOLLS",
+    "D.P.S. Ver_N": "D.P.S. 梦幻程序系统 Ver_N",
+    "Girls": "少女们 Girls",
+    "DEBUT": "出道 DEBUT",
+    "self": "自我 self",
+    "D.P.S. SG set3 - Rabbit P4P": "D.P.S. SG set3 兔子 P4P",
+}
+
+
+def zh_title(english, chinese):
+    return ZH_OVERRIDES.get(english, chinese)
+
+
 def generate(root):
     src = root / "project/app/src/main"
     kotlin = src / "java/io/github/kichikuou/xsystem4"
@@ -24,8 +45,9 @@ def generate(root):
             continue
         title = re.search(r"title = stringResolver\(R.string\.(\w+)\)", body)[1]
         url = re.search(r"onlineBaseCdnUrl = OnlineInstaller\.(\w+)", body)[1]
-        descriptors[key] = (urls[url], strings[title].replace(r"\'", "'"),
-                            strings_zh.get(title, strings[title]).replace(r"\'", "'"))
+        english = strings[title].replace(r"\'", "'")
+        descriptors[key] = (urls[url], english,
+                            zh_title(english, strings_zh.get(title, strings[title]).replace(r"\'", "'")))
 
     order = catalog.split("private val BUILT_IN_SELECT_ORDER: List<String> = listOf(", 1)[1]
     order = re.findall(r"ID_\w+", order.split(")", 1)[0])
@@ -54,7 +76,8 @@ def generate_titles(root):
         ain = re.search(r'expectedAinName = "([^"]+)"', body)
         if not title or not folder or title[1] not in strings_zh:
             continue
-        zh = strings_zh[title[1]].replace(r"\'", "'")
+        english = re.sub(r"\\'", "'", load(src / "res/values/strings.xml").get(title[1], ""))
+        zh = zh_title(english, strings_zh[title[1]].replace(r"\'", "'"))
         rows.append(f"    {{{quote(folder[1])}, {quote(ain[1]) if ain else 'NULL'}, {quote(zh)}}},")
     assert rows
     return "static const GameTitle game_titles[] = {\n" + "\n".join(rows) + "\n};\n"

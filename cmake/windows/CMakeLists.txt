@@ -245,6 +245,25 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(alicehub_curl)
 set(ALICEHUB_CURL_LICENSE_FILE "${alicehub_curl_SOURCE_DIR}/COPYING" CACHE FILEPATH "" FORCE)
 
+# 4. A minimal static FreeType for the Hub, xsystem4 and system3. MSYS2's
+#    libfreetype-6.dll pulls in harfbuzz, glib, pcre2, graphite2, brotli, iconv,
+#    intl and libstdc++ (about ten DLLs that every process start has to load);
+#    the engines only need plain TrueType/OpenType rendering.
+set(FT_DISABLE_HARFBUZZ ON CACHE BOOL "" FORCE)
+set(FT_DISABLE_BROTLI ON CACHE BOOL "" FORCE)
+set(FT_DISABLE_BZIP2 ON CACHE BOOL "" FORCE)
+set(FT_DISABLE_PNG ON CACHE BOOL "" FORCE)
+set(FT_ENABLE_ERROR_STRINGS OFF CACHE BOOL "" FORCE)
+set(SKIP_INSTALL_ALL ON CACHE BOOL "" FORCE)
+FetchContent_Declare(
+  alicehub_freetype
+  URL https://downloads.sourceforge.net/project/freetype/freetype2/2.14.3/freetype-2.14.3.tar.gz
+      https://download.savannah.gnu.org/releases/freetype/freetype-2.14.3.tar.gz
+  URL_HASH SHA256=e61b31ab26358b946e767ed7eb7f4bb2e507da1cfefeb7a8861ace7fd5c899a1
+)
+FetchContent_MakeAvailable(alicehub_freetype)
+add_library(Freetype::Freetype ALIAS freetype)
+
 # Build AliceHub launcher and the bundled AliceSoft engines.
 set(ALICEHUB_ENGINE_TARGETS AliceHub xsystem4 xsystem35)
 add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../switch/hub" hub)

@@ -1768,6 +1768,9 @@ int main(int argc, char *argv[])
 		}
 	}
 	free(ainfile);
+#ifdef ALICEHUB_WINDOWS
+	alicehub_startup_mark("game script loaded");
+#endif
 
 #ifdef __SWITCH__
 	sys_error_handler = error_handler;
@@ -1817,6 +1820,9 @@ int main(int argc, char *argv[])
 	if (config.msgskip_delay)
 		set_msgskip_delay(ain, config.msgskip_delay);
 	asset_manager_init();
+#ifdef ALICEHUB_WINDOWS
+	alicehub_startup_mark("archives indexed");
+#endif
 	dbg_init(debug_info_path);
 	int exec_rc = vm_execute_ain(ain);
 #ifdef __ANDROID__

@@ -142,6 +142,9 @@ int alicehub_win_unsetenv(const char *name);
 #define setenv(n, v, o) alicehub_win_setenv((n), (v), (o))
 #define unsetenv(n) alicehub_win_unsetenv(n)
 #define timegm(tm) _mkgmtime(tm)
+/* Logs "Startup: <what> after N ms" (time since the process was created) to
+ * stdout, which the Hub keeps in AliceHub-data/logs/<engine>-last.log. */
+void alicehub_startup_mark(const char *what);
 
 #ifdef __cplusplus
 }

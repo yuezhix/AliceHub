@@ -588,3 +588,16 @@ size_t iconv(iconv_t handle, char **inbuf, size_t *inbytesleft, char **outbuf, s
     *outbytesleft -= (size_t)olen;
     return 0;
 }
+
+void alicehub_startup_mark(const char *what)
+{
+    FILETIME created, exited, kernel, user, now;
+    if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user))
+        return;
+    GetSystemTimePreciseAsFileTime(&now);
+    ULARGE_INTEGER a = {.LowPart = created.dwLowDateTime, .HighPart = created.dwHighDateTime};
+    ULARGE_INTEGER b = {.LowPart = now.dwLowDateTime, .HighPart = now.dwHighDateTime};
+    unsigned long long ms = b.QuadPart > a.QuadPart ? (b.QuadPart - a.QuadPart) / 10000u : 0;
+    printf("Startup: %s after %llu ms\n", what, ms);
+    fflush(stdout);
+}

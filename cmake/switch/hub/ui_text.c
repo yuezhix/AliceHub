@@ -15,6 +15,9 @@ typedef struct { const char *en, *zh; } UiPair;
 
 static const UiPair ui_pairs[] = {
     {"Font", "字体"},
+    {"Shortcut: %s", "快捷键：{1}"},
+    {"OK", "确定"},
+    {"Press Ctrl+F to edit your search or Esc to clear it.", "按 Ctrl+F 修改搜索，按 Esc 清除搜索。"},
     {"Bundled fonts", "内置字体"},
     {"System font (Microsoft YaHei)", "系统字体（微软雅黑）"},
     {"Font changed. Games use it next launch; restart AliceHub for the menus.", "字体已切换：游戏下次启动生效，界面需重启 AliceHub。"},
@@ -731,6 +734,15 @@ static bool match(const char *pat, const char *s, const char **caps, size_t *len
             if (depth >= MAX_CAPS)
                 return false;
             size_t rest = strlen(s);
+            /* Numeric conversions only capture digits, so game titles such as
+             * "Rance 03: Fall of Leazas" never match "%zu of %zu". */
+            if (strchr("diuxXf", pat[conv - 1])) {
+                size_t digits = 0;
+                while (digits < rest && (isdigit((unsigned char)s[digits]) || s[digits] == '.' ||
+                                         s[digits] == ',' || (!digits && s[digits] == '-')))
+                    ++digits;
+                rest = digits;
+            }
             for (size_t k = 1; k <= rest; ++k) {
                 if (match(pat + conv, s + k, caps, lens, depth + 1)) {
                     caps[depth] = s;

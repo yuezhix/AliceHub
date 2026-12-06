@@ -18,8 +18,17 @@
 #define TASK_ID "online.install"
 #define COUNT(array) (sizeof(array) / sizeof(*(array)))
 
-typedef struct { const char *id, *title; } OnlineGame;
+typedef struct { const char *id, *title, *title_zh; } OnlineGame;
 #include "online_catalog.inc"
+
+static const char *game_title(const OnlineGame *game)
+{
+#ifdef ALICEHUB_DESKTOP_UI
+    if (hub_ui_language() == HUB_UI_LANG_ZH && game->title_zh && *game->title_zh)
+        return game->title_zh;
+#endif
+    return game->title;
+}
 
 typedef enum { INSPECT, INSTALL, CLEAR } JobKind;
 typedef enum { IDLE, ACTIVE, PAUSED, FAILED, COMPLETED, CANCELED } TaskState;
@@ -85,7 +94,7 @@ static bool stopping(void *unused)
 static void publish(const char *detail, HubProgressState state, unsigned permille)
 {
     HubProgress p = {.id = TASK_ID, .permille = permille, .state = state};
-    snprintf(p.title, sizeof(p.title), "%s", job.game->title);
+    snprintf(p.title, sizeof(p.title), "%s", game_title(job.game));
     snprintf(p.detail, sizeof(p.detail), "%s", detail);
     hub_progress_publish(&p);
 }
@@ -400,7 +409,8 @@ static CatalogView view_catalog(void)
 {
     CatalogView view = {0};
     for (size_t i = 0; i < COUNT(online_games); ++i)
-        if (contains(online_games[i].title, query) || contains(online_games[i].id, query))
+        if (contains(online_games[i].title, query) || contains(game_title(&online_games[i]), query) ||
+            contains(online_games[i].id, query))
             view.games[view.count++] = &online_games[i];
     return view;
 }
@@ -408,7 +418,11 @@ static CatalogView view_catalog(void)
 static HubItem catalog_item(const void *data, size_t i)
 {
     const OnlineGame *game = ((const CatalogView *)data)->games[i];
-    return (HubItem){game->title, game->id};
+    #ifdef ALICEHUB_DESKTOP_UI
+    if (game_title(game) != game->title)
+        return (HubItem){game_title(game), game->title};
+#endif
+    return (HubItem){game_title(game), game->id};
 }
 
 static bool catalog_artwork(const void *data, size_t i, char key[HUB_PATH_SIZE])
@@ -509,7 +523,7 @@ static void detail_draw(HubApp *app, size_t *focus, const HubGame *unused)
 #endif
     collect(app);
     const OnlinePlan *plan = &preview.plan;
-    hub_heading(app, preview.game->title, preview.ready && preview.okay ? plan->game.name : "Online manifest");
+    hub_heading(app, game_title(preview.game), preview.ready && preview.okay ? plan->game.name : "Online manifest");
     if (!preview.ready) {
         hub_empty(app, "Fetching manifest", "You can go back without waiting.");
         hub_hints(app, NULL, "Back", "Tasks");
@@ -579,7 +593,7 @@ static void confirm_draw(HubApp *app, size_t *focus, const HubGame *unused)
     (void)unused;
     collect(app);
     bool update = preview.plan.installed;
-    hub_heading(app, update ? "Update game" : "Install game", preview.game->title);
+    hub_heading(app, update ? "Update game" : "Install game", game_title(preview.game));
     hub_empty(app, update ? "Replace installed game files?" : "Download and install?",
               update ? "Mods and game edits are replaced. Separate saves are kept." :
                        "The download is verified before adding the game to your library.");

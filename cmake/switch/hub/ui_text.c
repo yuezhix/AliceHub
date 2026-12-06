@@ -556,6 +556,15 @@ static bool match(const char *pat, const char *s, const char **caps, size_t *len
             if (depth >= MAX_CAPS)
                 return false;
             size_t rest = strlen(s);
+            /* Numeric conversions only capture digits, so game titles such as
+             * "Rance 03: Fall of Leazas" never match "%zu of %zu". */
+            if (strchr("diuxXf", pat[conv - 1])) {
+                size_t digits = 0;
+                while (digits < rest && (isdigit((unsigned char)s[digits]) || s[digits] == '.' ||
+                                         s[digits] == ',' || (!digits && s[digits] == '-')))
+                    ++digits;
+                rest = digits;
+            }
             for (size_t k = 1; k <= rest; ++k) {
                 if (match(pat + conv, s + k, caps, lens, depth + 1)) {
                     caps[depth] = s;

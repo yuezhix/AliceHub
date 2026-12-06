@@ -876,11 +876,6 @@ void hub_grid_art(HubApp *app, size_t count, size_t focus, HubItems items, HubAr
     picker_label(p, 1070, 223, 1216, 21, MUTED, position);
 }
 
-void hub_grid(HubApp *app, size_t count, size_t focus, HubItems items, const void *data)
-{
-    hub_grid_art(app, count, focus, items, NULL, data);
-}
-
 void hub_list_art(HubApp *app, size_t count, size_t focus, HubItems items, HubArtworkKey artwork, const void *data)
 {
 #ifdef ALICEHUB_DESKTOP_UI
@@ -1775,6 +1770,14 @@ int main(int argc, char **argv)
         app.running = false;
 #endif
 #ifdef ALICEHUB_LINUX
+#ifdef ALICEHUB_WINDOWS
+    /* Show the window first, then start gamepad discovery (slow on Windows). */
+    if (app.running) {
+        app.dirty = false;
+        draw_frame(&app);
+        SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
+    }
+#endif
     open_all_controllers(&app);
     const u64 directions = PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT;
     const struct { u64 button; HubInput event; } pad_inputs[] = {

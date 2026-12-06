@@ -671,7 +671,13 @@ static inline void picker_close(Picker *picker)
 static inline bool picker_open(Picker *picker)
 {
 #ifdef ALICEHUB_LINUX
+#ifdef ALICEHUB_WINDOWS
+    /* Gamepad discovery takes ~170 ms on Windows; the Hub starts it after
+     * the first frame is on screen (hub_start_controllers). */
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0)
+#else
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS) != 0)
+#endif
         return false;
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
     picker->window = SDL_CreateWindow(

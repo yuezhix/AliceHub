@@ -53,8 +53,10 @@
 #include "hub/runtime_menu_engines.h"
 static Texture *switch_menu_surface;
 #endif
-#ifdef __SWITCH__
+#if defined(__SWITCH__) || defined(ALICEHUB_WINDOWS)
 #include "input.h"
+#endif
+#ifdef __SWITCH__
 static uint32_t switch_swap_gen;
 static uint32_t switch_last_scene_swap_tick;
 static bool switch_cursor_swap_in_progress;
@@ -966,6 +968,45 @@ GLuint gfx_load_shader_file(const char *path, GLenum type, const char *defines)
 	return shader;
 }
 
+#ifdef ALICEHUB_WINDOWS
+/* With "wait for VSync" off (the desktop default) a game that redraws in a
+ * loop renders as fast as the GPU allows: an idle title screen kept a CPU core
+ * ~70% busy. Cap such frames at the display refresh rate (at least 120 fps,
+ * so message skip stays fast); holding Ctrl to skip is never capped. */
+static void windows_pace_frame(void)
+{
+	static Uint64 next_tick, mode_checked_ms;
+	static int period_us = 1000000 / 120;
+	if (wait_vsync || key_is_down(VK_CONTROL)) {
+		next_tick = 0;
+		return;
+	}
+	Uint64 now_ms = SDL_GetTicks64();
+	if (!mode_checked_ms || now_ms - mode_checked_ms >= 2000) {
+		mode_checked_ms = now_ms;
+		SDL_DisplayMode mode;
+		int display = sdl.window ? SDL_GetWindowDisplayIndex(sdl.window) : 0;
+		int hz = (display >= 0 && !SDL_GetCurrentDisplayMode(display, &mode)) ? mode.refresh_rate : 0;
+		if (hz < 120)
+			hz = 120;
+		if (hz > 360)
+			hz = 360;
+		period_us = 1000000 / hz;
+	}
+	Uint64 freq = SDL_GetPerformanceFrequency();
+	Uint64 period = freq * (Uint64)period_us / 1000000u;
+	Uint64 now = SDL_GetPerformanceCounter();
+	if (next_tick && now < next_tick) {
+		Uint64 wait_ms = (next_tick - now) * 1000u / freq;
+		if (wait_ms > 0)
+			SDL_Delay((Uint32)wait_ms);
+		now = SDL_GetPerformanceCounter();
+	}
+	/* Fell more than a frame behind (load, window drag): restart the cadence. */
+	next_tick = (next_tick && now < next_tick + period) ? next_tick + period : now + period;
+}
+#endif
+
 void gfx_load_shader(struct shader *dst, const char *vertex_shader_path, const char *fragment_shader_path)
 {
 #ifdef ALICEHUB_WINDOWS
@@ -1389,6 +1430,9 @@ int gfx_init(void)
 		flags |= SDL_INIT_GAMECONTROLLER;
 	if (SDL_Init(flags) < 0)
 		ERROR("SDL_Init failed: %s", SDL_GetError());
+#ifdef ALICEHUB_WINDOWS
+	alicehub_startup_mark("SDL ready");
+#endif
 
 #ifdef USE_GLES
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
@@ -1994,8 +2038,11 @@ void gfx_swap(void)
 		Uint64 now_ms = SDL_GetTicks64();
 		if (last_swap_ms && now_ms - last_swap_ms > 250)
 			NOTICE("Slow frame: %u ms since the previous frame", (unsigned)(now_ms - last_swap_ms));
+		else if (!last_swap_ms)
+			alicehub_startup_mark("first frame");
 		last_swap_ms = now_ms;
 		effect_warmup_step();
+		windows_pace_frame();
 	}
 #endif
 

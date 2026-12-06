@@ -1312,6 +1312,14 @@ bool hub_launch_game(HubApp *app, const HubGame *game, char error[160])
      * games are set to the bundled fonts. */
     char menu_font_buf[HUB_PATH_SIZE];
     const char *menu_font = find_system_ui_font(menu_font_buf) ? menu_font_buf : NULL;
+    /* Enumerating DirectInput devices costs each engine ~150 ms at start.
+     * Xbox, PlayStation and Switch pads also work through XInput, RawInput
+     * and HIDAPI, so skip DirectInput when no controller is connected at all
+     * (a pad plugged in later still works unless it is DirectInput-only).
+     * A value the user set in the environment is kept. */
+    const char *directinput = getenv("SDL_DIRECTINPUT_ENABLED");
+    if (!directinput && SDL_WasInit(SDL_INIT_JOYSTICK) && SDL_NumJoysticks() == 0)
+        directinput = "0";
     const EnvOverride overrides[] = {
         {"ALICEHUB_ROOT", hub_root()},
         {"ALICEHUB_ASSET_DIR", asset_dir},
@@ -1332,6 +1340,7 @@ bool hub_launch_game(HubApp *app, const HubGame *game, char error[160])
         {"XSYSTEM35_MODIFIER_GAME", (mod_game && *mod_game) ? mod_game : NULL},
         {"ALICEHUB_SYSTEM3_DATA_DIR", asset_dir},
         {"ALICEHUB_MENU_FONT", menu_font},
+        {"SDL_DIRECTINPUT_ENABLED", directinput},
     };
     wchar_t *child_env = build_child_env_block(overrides, sizeof(overrides) / sizeof(*overrides));
     if (!child_env) {

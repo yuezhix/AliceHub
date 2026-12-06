@@ -323,7 +323,7 @@ static void draw_menu(HubApp *app, size_t *focus, const HubGame *game)
         return;
     hub_heading(app, "Save editor", !editor.supported ? "Offline editing is available for Rance 10." :
         !editor.scan_ok ? "Could not read the SD save folder." :
-        editor.slots.count ? hub_game_title(game) : "No progress saves found");
+        editor.slots.count ? game->name : "No progress saves found");
     if (editor.supported && editor.scan_ok) {
         size_t count = FIRST_SLOT - !editor.unlock_backup + editor.slots.count;
         if (*focus >= count)

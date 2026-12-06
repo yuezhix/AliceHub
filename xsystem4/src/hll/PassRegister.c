@@ -30,6 +30,10 @@
 #include "hll.h"
 #include "savedata.h"
 #include "xsystem4.h"
+#ifdef ALICEHUB_DESKTOP_UI
+#include "gallery_register.h"
+#include "modifier_api.h"
+#endif
 
 /*
  * Special SaveData API for savings sets of integers and strings
@@ -64,11 +68,71 @@ struct passregister {
 	size_t nr_strings;
 	char **strings;
 	bool dirty;
+	bool gallery; // CG / replay / music mode register (see gallery_register.h)
 };
 
 static size_t nr_registers = 0;
 static struct passregister *registers = NULL;
 static int passregister_batch_depth = 0;
+
+#ifdef ALICEHUB_DESKTOP_UI
+/*
+ * "Show everything in the gallery": while the marker file exists in the save
+ * folder, gallery registers answer "seen" for every CG, replay and track. The
+ * game's own files are never changed, so removing the marker undoes it.
+ */
+#define GALLERY_MARKER ".alicehub-gallery-unlock"
+static int gallery_override = -1; // -1: not read yet
+
+static bool gallery_override_on(void)
+{
+	if (gallery_override < 0) {
+		gallery_override = savedir_file_exists(GALLERY_MARKER);
+	}
+	return gallery_override > 0;
+}
+
+static bool gallery_lookup(unsigned handle)
+{
+	return registers[handle].gallery && gallery_override_on();
+}
+
+bool modifier_api_gallery_override_available(void)
+{
+	for (size_t i = 0; i < nr_registers; i++)
+		if (registers[i].filename && registers[i].gallery)
+			return true;
+	return false;
+}
+
+bool modifier_api_get_gallery_override(void)
+{
+	return gallery_override_on();
+}
+
+bool modifier_api_set_gallery_override(bool enabled)
+{
+	char *path = savedir_path(GALLERY_MARKER);
+	if (!path)
+		return false;
+	bool ok;
+	if (enabled) {
+		FILE *f = fopen(path, "wb");
+		ok = f && fputs("Created by AliceHub: all gallery entries are shown. Delete to undo.\n", f) >= 0;
+		if (f && fclose(f))
+			ok = false;
+	} else {
+		ok = remove(path) == 0 || !file_exists(path);
+	}
+	free(path);
+	file_note_fs_mutation();
+	if (ok)
+		gallery_override = enabled;
+	return ok;
+}
+#else
+static bool gallery_lookup(unsigned handle) { (void)handle; return false; }
+#endif
 
 static int compare_int(const void *a, const void *b) {
     int ia = *(const int*)a;
@@ -300,6 +364,9 @@ static void read_register(unsigned handle, const char *filename)
 	reg->dirty = false;
 	free(reg->filename);
 	reg->filename = savedir_path(filename);
+#ifdef ALICEHUB_DESKTOP_UI
+	reg->gallery = gallery_register_name(filename);
+#endif
 
 	size_t data_len;
 	char *data = file_read(reg->filename, &data_len);
@@ -447,19 +514,22 @@ static bool PassRegister_ExistNumber(int handle, int n)
 {
 	if (handle < 0 || (size_t)handle >= nr_registers || !registers[handle].filename)
 		return false;
-	return find_number(handle, n) != NULL;
+	return gallery_lookup(handle) || find_number(handle, n) != NULL;
 }
 
 static bool PassRegister_ExistText(int handle, struct string *text)
 {
 	if (handle < 0 || (size_t)handle >= nr_registers || !registers[handle].filename)
 		return false;
-	return find_text(handle, text->text) != NULL;
+	return gallery_lookup(handle) || find_text(handle, text->text) != NULL;
 }
 
 static void PassRegister_fini(void)
 {
 	passregister_batch_depth = 0;
+#ifdef ALICEHUB_DESKTOP_UI
+	gallery_override = -1;
+#endif
 	for (size_t i = 0; i < nr_registers; i++) {
 		free(registers[i].filename);
 		free_register_entries(&registers[i]);

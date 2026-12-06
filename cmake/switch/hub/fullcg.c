@@ -11,18 +11,19 @@
 #include "save_store.h"
 #include "save_storage.h"
 
-#include <dirent.h>
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
 #include "system4/ain.h"
+#include "system4/string.h"
+#include "gallery_register.h"
 
 #define FULLCG_SCREEN "fullcg"
 
 void hub_save_manager_request(HubApp *app, const HubGame *game, HubSaveOp op);
 
 enum { SEARCH_ZH, SEARCH_JA, OPEN_IMPORT, RUN_IMPORT, BUILTIN, ROW_COUNT };
-typedef enum { BUILTIN_NONE, BUILTIN_EDITOR, BUILTIN_INGAME, BUILTIN_MENU } Builtin;
+typedef enum { BUILTIN_NONE, BUILTIN_EDITOR, BUILTIN_INGAME, BUILTIN_MENU, BUILTIN_GALLERY } Builtin;
 
 static bool contains_icase(const char *text, const char *needle)
 {
@@ -41,45 +42,80 @@ static bool name_has(const char *name, const char *const *needles, size_t n)
     return false;
 }
 
-/* Same check as the engine's generic unlock (xsystem4/src/modifier_cgunlock.inc):
- * the game ships its own "set every CG flag" method on a global manager. */
-static bool ain_has_unlock(const char *path)
+#define GALLERY_MARKER ".alicehub-gallery-unlock" /* read by xsystem4's PassRegister */
+
+/* Mirrors what the engine can do for this .ain:
+ * BUILTIN_MENU    - the game ships its own "set every CG flag" method on a global
+ *                   manager (xsystem4/src/modifier_cgunlock.inc runs it from F1);
+ * BUILTIN_GALLERY - its gallery is kept in PassRegister files (AFCGMode.asd,
+ *                   ＣＧモード.asd, ...), which the engine can show in full. */
+static Builtin ain_unlock_kind(const char *path)
 {
     int error = 0;
     struct ain *ain = ain_open(path, &error);
     if (!ain)
-        return false;
+        return BUILTIN_NONE;
+    Builtin kind = BUILTIN_NONE;
     int st = ain_get_struct(ain, "tagGlobalDataManager");
-    bool found = false;
-    for (int i = 0; st >= 0 && !found && i < ain->nr_globals; ++i) {
+    for (int i = 0; st >= 0 && i < ain->nr_globals; ++i) {
         const struct ain_type *t = &ain->globals[i].type;
-        found = (t->data == AIN_STRUCT || t->data == AIN_REF_STRUCT) && t->struc == st;
+        if ((t->data == AIN_STRUCT || t->data == AIN_REF_STRUCT) && t->struc == st &&
+            (ain_get_function(ain, "tagGlobalDataManager@setAllCgFlag") >= 0 ||
+             ain_get_function(ain, "tagGlobalDataManager@setAllKaisoFlag") >= 0)) {
+            kind = BUILTIN_MENU;
+            break;
+        }
     }
-    found = found && (ain_get_function(ain, "tagGlobalDataManager@setAllCgFlag") >= 0 ||
-                      ain_get_function(ain, "tagGlobalDataManager@setAllKaisoFlag") >= 0);
+    bool pass_register = false;
+    for (int i = 0; kind == BUILTIN_NONE && i < ain->nr_libraries; ++i)
+        pass_register |= ain->libraries[i].name && !strcmp(ain->libraries[i].name, "PassRegister");
+    for (int i = 0; pass_register && kind == BUILTIN_NONE && i < ain->nr_strings; ++i)
+        if (ain->strings[i] && gallery_register_name(ain->strings[i]->text))
+            kind = BUILTIN_GALLERY;
     ain_free(ain);
-    return found;
+    return kind;
 }
 
-static bool game_has_menu_unlock(const char *dir)
+static Builtin game_ain_kind(const char *dir)
 {
     static char cached_dir[HUB_PATH_SIZE];
-    static bool cached;
+    static Builtin cached;
     if (!strcmp(cached_dir, dir))
         return cached;
-    cached = false;
-    DIR *d = opendir(dir);
-    for (struct dirent *e; d && !cached && (e = readdir(d));) {
-        size_t n = strlen(e->d_name);
-        char path[HUB_PATH_SIZE];
-        if (n > 4 && !strcasecmp(e->d_name + n - 4, ".ain") &&
-            snprintf(path, sizeof(path), "%s/%s", dir, e->d_name) < (int)sizeof(path))
-            cached = ain_has_unlock(path);
-    }
-    if (d)
-        closedir(d);
+    char script[HUB_PATH_SIZE];
+    cached = hub_system4_active_script(dir, script) ? ain_unlock_kind(script) : BUILTIN_NONE;
     snprintf(cached_dir, sizeof(cached_dir), "%s", dir);
     return cached;
+}
+
+static bool gallery_marker_path(const HubGame *game, char path[HUB_PATH_SIZE])
+{
+    char dir[HUB_PATH_SIZE];
+    return hub_game_save_path(hub_root(), game, dir) &&
+           (size_t)snprintf(path, HUB_PATH_SIZE, "%s/" GALLERY_MARKER, dir) < HUB_PATH_SIZE;
+}
+
+static bool gallery_on(const HubGame *game)
+{
+    char path[HUB_PATH_SIZE];
+    FILE *f = gallery_marker_path(game, path) ? fopen(path, "rb") : NULL;
+    if (f)
+        fclose(f);
+    return f != NULL;
+}
+
+static bool gallery_set(const HubGame *game, bool on)
+{
+    char path[HUB_PATH_SIZE];
+    if (!gallery_marker_path(game, path))
+        return false;
+    if (!on)
+        return remove(path) == 0 || !gallery_on(game);
+    FILE *f = fopen(path, "wb");
+    if (!f)
+        return false;
+    bool ok = fputs("Created by AliceHub: all gallery entries are shown. Delete to undo.\n", f) >= 0;
+    return !fclose(f) && ok;
 }
 
 static Builtin builtin_kind(const HubGame *game)
@@ -95,7 +131,7 @@ static Builtin builtin_kind(const HubGame *game)
     };
     if (name_has(game->name, ingame, sizeof(ingame) / sizeof(*ingame)))
         return BUILTIN_INGAME;
-    return game_has_menu_unlock(dir) ? BUILTIN_MENU : BUILTIN_NONE;
+    return game_ain_kind(dir);
 }
 
 static size_t row_count(const HubGame *game)
@@ -153,6 +189,10 @@ static HubItem item(const void *data, size_t index)
         switch (builtin_kind(game)) {
         case BUILTIN_EDITOR: return (HubItem){"Built-in full unlock", "Save editor > Install full unlock"};
         case BUILTIN_MENU: return (HubItem){"Built-in CG unlock", "In game: F1 > Unlock all CG & replays"};
+        case BUILTIN_GALLERY:
+            return gallery_on(game)
+                ? (HubItem){"Show all CG & replays: On", "Gallery shows everything; your saves are untouched"}
+                : (HubItem){"Show all CG & replays: Off", "Select to unlock the whole gallery (undo any time)"};
         default: return (HubItem){"Built-in CG unlock", "In game: F1 > Live modifiers > Unlock All CG"};
         }
     }
@@ -199,9 +239,14 @@ static bool input(HubApp *app, size_t *focus, const HubGame *game, HubInput even
         case BUILTIN_EDITOR:
             hub_push(app, "save-editor.menu", game);
             break;
+        case BUILTIN_GALLERY:
+            if (!gallery_set(game, !gallery_on(game)))
+                hub_dialog(app, "Could not change the gallery setting",
+                           "Start the game once so its save folder exists, then try again.");
+            break;
         case BUILTIN_MENU:
             hub_dialog(app, "Built-in CG unlock",
-                       "Start the game, reach the title screen, press F1 and choose Unlock all CG & replays.");
+                       "Load any save, press F1, choose Unlock all CG & replays, then save the game once.");
             break;
         default:
             hub_dialog(app, "Built-in CG unlock",

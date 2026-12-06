@@ -53,8 +53,10 @@
 #include "hub/runtime_menu_engines.h"
 static Texture *switch_menu_surface;
 #endif
-#ifdef __SWITCH__
+#if defined(__SWITCH__) || defined(ALICEHUB_WINDOWS)
 #include "input.h"
+#endif
+#ifdef __SWITCH__
 static uint32_t switch_swap_gen;
 static uint32_t switch_last_scene_swap_tick;
 static bool switch_cursor_swap_in_progress;

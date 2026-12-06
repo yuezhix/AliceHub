@@ -416,7 +416,8 @@ foreach(_spec
 endforeach()
 
 # Stage the portable Windows package layout:
-#   AliceHub/AliceHub.exe, xsystem4.exe, xsystem35.exe, system3.exe, *.dll
+#   AliceHub/AliceHub.exe (desktop UI), AliceHub-Classic.exe (SDL UI),
+#   xsystem4.exe, xsystem35.exe, system3.exe, *.dll
 #   AliceHub/share/alicehub/...      read-only assets
 #   AliceHub/AliceHub-data/          portable data folder (games, saves, settings)
 set(PKGDIR "${CMAKE_BINARY_DIR}/AliceHub")
@@ -426,9 +427,17 @@ set(UNLOCK_ZIP "${ANDROID_MAIN_DIR}/res/raw/full_unlock_saves.zip")
 
 set(_exe_copy_cmds "")
 foreach(_exe IN LISTS ALICEHUB_ENGINE_TARGETS)
+  # AliceHub.exe is the WebView desktop front end (cmake/desktop, included at
+  # the end of this file); the SDL Hub stays available as AliceHub-Classic.exe.
+  set(_pkg_name "${_exe}")
+  if(_exe STREQUAL "AliceHub")
+    set(_pkg_name "AliceHub-Classic")
+  endif()
   list(APPEND _exe_copy_cmds
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:${_exe}>" "${PKGDIR}/${_exe}.exe")
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:${_exe}>" "${PKGDIR}/${_pkg_name}.exe")
 endforeach()
+list(APPEND _exe_copy_cmds
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:AliceHubDesktop>" "${PKGDIR}/AliceHub.exe")
 set(_system3_cmds "")
 if(ALICEHUB_WINDOWS_BUILD_SYSTEM3)
   set(_system3_cmds
@@ -457,6 +466,8 @@ add_custom_target(package_dir ALL
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ICON_ROUND_SRC}" "${PKG_SHARE}/alicehub.png"
   COMMAND ${CMAKE_COMMAND} -E remove_directory "${PKG_SHARE}/artwork"
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${ARTWORK_OUT_DIR}/artwork" "${PKG_SHARE}/artwork"
+  COMMAND ${CMAKE_COMMAND} -DSRC=${ANDROID_MAIN_DIR}/res/drawable-nodpi -DDST=${PKG_SHARE}/artwork-hd
+    -P "${CMAKE_CURRENT_LIST_DIR}/../desktop/copy_artwork_hd.cmake"
 
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${REPO_ROOT}/xsystem4/fonts/VL-Gothic-Regular.ttf" "${PKG_SHARE}/fonts/VL-Gothic-Regular.ttf"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${REPO_ROOT}/xsystem4/fonts/VL-Gothic-Regular.license" "${PKG_SHARE}/fonts/VL-Gothic-Regular.license"
@@ -479,6 +490,7 @@ add_custom_target(package_dir ALL
 
   DEPENDS
     ${ALICEHUB_ENGINE_TARGETS}
+    AliceHubDesktop
     alicehub_windows_artwork
     "${CMAKE_CURRENT_LIST_DIR}/README-Windows.txt"
     "${ICON_ROUND_SRC}"
@@ -511,3 +523,10 @@ foreach(_t IN LISTS _alicehub_compat_targets)
   target_compile_definitions(${_t} PRIVATE _FILE_OFFSET_BITS=64)
   target_link_libraries(${_t} PRIVATE alicehub_win_compat)
 endforeach()
+
+# ---------------------------------------------------------------------------
+# Desktop front end (WebView2 window over the Hub core). Included last: it
+# copies AliceHub's sources, flags and libraries, the POSIX shim above included.
+# ---------------------------------------------------------------------------
+include("${CMAKE_CURRENT_LIST_DIR}/../desktop/AliceHubDesktop.cmake")
+configure_file("${ALICEHUB_WEBVIEW_LICENSE_FILE}" "${STAGED_SUPPORT_DIR}/webview.txt" COPYONLY)

@@ -186,3 +186,27 @@ void hub_register_update_check(HubApp *app)
     hub_register_screen(app, &screen);
     hub_register_action(app, HUB_SETTING_ENTRY, &entry);
 }
+
+#ifdef ALICEHUB_DESKTOP_APP
+#include "desktop_core.h"
+
+/* Returns the newer release tag ("" if none) and the enabled switch. */
+const char *desktop_update_state(HubApp *app, bool *is_enabled)
+{
+    hub_poll_update_check(app);
+    *is_enabled = enabled;
+    return available;
+}
+
+bool desktop_update_set_enabled(bool on)
+{
+    if (!hub_update_set_enabled(hub_root(), on))
+        return false;
+    enabled = on;
+    if (!on) {
+        *available = 0;
+        atomic_store(&stop, true);
+    }
+    return true;
+}
+#endif

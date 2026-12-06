@@ -250,3 +250,40 @@ void hub_register_save_manager(HubApp *app)
     hub_register_action(app, HUB_SETTING_ENTRY, &entry);
     hub_lifecycle_register(&job.lifecycle, save_lifecycle_hook, NULL);
 }
+
+#ifdef ALICEHUB_DESKTOP_APP
+#include "desktop_core.h"
+
+const char *desktop_save_op_folder(HubSaveOp op) { return op < HUB_SAVE_OP_COUNT ? actions[op].folder : NULL; }
+bool desktop_save_op_confirm(HubSaveOp op) { return op < HUB_SAVE_OP_COUNT && actions[op].confirmation; }
+bool desktop_save_running(void) { return job.running; }
+
+bool desktop_save_start(HubApp *app, const HubGame *game, HubSaveOp op)
+{
+    if (job.running || op >= HUB_SAVE_OP_COUNT)
+        return false;
+    start_work(app, game, op);
+    return job.running;
+}
+
+void desktop_save_cancel(void)
+{
+    if (job.running)
+        atomic_store(&job.cancel, true);
+}
+
+bool desktop_save_collect(DesktopSaveResult *out)
+{
+    if (!job.running || !atomic_load(&job.done))
+        return false;
+    join_work();
+    HubProgress progress;
+    bool have = read_progress(&progress);
+    hub_progress_remove(SAVE_PROGRESS);
+    out->op = job.op;
+    out->game = job.game;
+    out->ok = !(have && progress.state == HUB_PROGRESS_FAILED);
+    snprintf(out->detail, sizeof(out->detail), "%s", have ? progress.detail : "Save operation ended.");
+    return true;
+}
+#endif

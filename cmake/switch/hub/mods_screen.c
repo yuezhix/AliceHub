@@ -441,3 +441,131 @@ void hub_register_mods(HubApp *app)
     hub_lifecycle_register(&screen.lifecycle, on_lifecycle, NULL);
     atexit(finish);
 }
+
+#ifdef ALICEHUB_DESKTOP_APP
+#include "desktop_core.h"
+
+const char *desktop_mods_kind_label(int kind) { return kind_label((ModsKind)kind); }
+
+/* Reads which overlays the game supports and has installed. */
+size_t desktop_mods_state(const HubGame *game, DesktopModsCategory out[2])
+{
+    if (screen.live)
+        return 0;
+    read_state(game);
+    size_t n = categories();
+    for (size_t i = 0; i < n; ++i) {
+        ModsKind k = category(i);
+        out[i] = (DesktopModsCategory){k, screen.state_ok[k], screen.installed[k].installed,
+                                       screen.installed[k].version, screen.installed[k].file_id};
+    }
+    return n;
+}
+
+bool desktop_mods_running(void) { return screen.live; }
+
+bool desktop_mods_browse(HubApp *app, const HubGame *game, int kind)
+{
+    if (screen.live)
+        return false;
+    read_state(game);
+    if (!screen.descriptor)
+        return false;
+    screen.kind = (ModsKind)kind;
+    clear_catalog();
+    return start(app, game, BROWSE);
+}
+
+const ModsCatalog *desktop_mods_catalog(int kind)
+{
+    return screen.kind == (ModsKind)kind && !screen.live ? &screen.catalog : NULL;
+}
+
+bool desktop_mods_install(HubApp *app, const HubGame *game, int kind, size_t index, char error[160])
+{
+    if (screen.live || screen.kind != (ModsKind)kind || index >= screen.catalog.count) {
+        snprintf(error, 160, "Refresh the release list and try again.");
+        return false;
+    }
+    read_state(game);
+    if (!screen.state_ok[screen.kind]) {
+        snprintf(error, 160, "The overlay restore record is unreadable.");
+        return false;
+    }
+    screen.base = (ModsRelease){0};
+    screen.release = screen.catalog.rows[index];
+    if (screen.release.patch) {
+        for (size_t i = index + 1; i < screen.catalog.count; ++i)
+            if (!screen.catalog.rows[i].patch && screen.catalog.rows[i].file_id == screen.release.base_id &&
+                !strcmp(screen.catalog.rows[i].group, screen.release.group)) {
+                screen.base = screen.catalog.rows[i];
+                break;
+            }
+        if (!screen.base.file_id) {
+            snprintf(error, 160, "Required full release unavailable: this patch cannot be installed by itself.");
+            return false;
+        }
+    }
+    if (!start(app, game, INSTALL)) {
+        snprintf(error, 160, "Enable online access or wait for the other download.");
+        return false;
+    }
+    return true;
+}
+
+bool desktop_mods_local(HubApp *app, const HubGame *game, int kind, const char *archive, char error[160])
+{
+    if (screen.live || kind == MODS_UNCENSORED || !archive || !mods_archive_name(archive) ||
+        strlen(archive) >= sizeof(screen.local)) {
+        snprintf(error, 160, "Choose a ZIP, RAR or 7z archive.");
+        return false;
+    }
+    read_state(game);
+    if (!screen.descriptor || !screen.state_ok[kind]) {
+        snprintf(error, 160, "This game has no overlay catalog or its restore record is unreadable.");
+        return false;
+    }
+    screen.kind = (ModsKind)kind;
+    snprintf(screen.local, sizeof(screen.local), "%s", archive);
+    return start(app, game, LOCAL);
+}
+
+bool desktop_mods_remove(HubApp *app, const HubGame *game, int kind)
+{
+    if (screen.live)
+        return false;
+    read_state(game);
+    if (!screen.descriptor || !screen.installed[kind].installed)
+        return false;
+    screen.kind = (ModsKind)kind;
+    return start(app, game, REMOVE);
+}
+
+void desktop_mods_cancel(void)
+{
+    if (screen.live)
+        atomic_store(&screen.canceled, true);
+}
+
+bool desktop_mods_collect(HubApp *app, DesktopModsResult *out)
+{
+    if (!screen.live || !atomic_load(&screen.done))
+        return false;
+    join();
+    memset(out, 0, sizeof(*out));
+    static const char *const ops[] = {"browse", "install", "local", "remove"};
+    out->operation = ops[screen.operation];
+    out->kind = screen.kind;
+    out->game = screen.game;
+    out->ok = screen.ok;
+    out->canceled = !screen.ok && atomic_load(&screen.canceled);
+    out->recovery = !screen.ok && strstr(screen.error, "Rollback is incomplete") != NULL;
+    snprintf(out->error, sizeof(out->error), "%s", *screen.network_error ? screen.network_error : screen.error);
+    if (screen.ok && screen.operation != BROWSE) {
+        read_state(&screen.game);
+        if (!hub_refresh_library(app))
+            snprintf(out->error, sizeof(out->error), "Overlay updated; library refresh failed.");
+    }
+    return true;
+}
+#endif

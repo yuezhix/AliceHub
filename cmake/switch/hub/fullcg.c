@@ -284,4 +284,26 @@ void hub_register_fullcg(HubApp *app)
     hub_register_screen(app, &screen);
     hub_register_action(app, HUB_DETAIL_ACTION, &entry);
 }
+#ifdef ALICEHUB_DESKTOP_APP
+#include "desktop_core.h"
+
+/* builtin: none, editor (save editor full unlock), ingame (F1 > Live
+ * modifiers), menu (F1 > Unlock all CG & replays), gallery (marker file). */
+const char *desktop_fullcg_builtin(const HubGame *game)
+{
+    static const char *const names[] = {"none", "editor", "ingame", "menu", "gallery"};
+    Builtin kind = builtin_kind(game);
+    return names[kind <= BUILTIN_GALLERY ? kind : 0];
+}
+
+bool desktop_fullcg_gallery_on(const HubGame *game) { return gallery_on(game); }
+bool desktop_fullcg_gallery_set(const HubGame *game, bool on) { return gallery_set(game, on); }
+bool desktop_fullcg_search(const HubGame *game, bool japanese) { return search(game, japanese); }
+
+bool desktop_fullcg_import_folder(const HubGame *game, char path[HUB_PATH_SIZE])
+{
+    HubSaveResult result;
+    return import_path(game, path) && hub_save_run(hub_root(), game, HUB_SAVE_PREPARE, NULL, &result);
+}
+#endif
 #endif

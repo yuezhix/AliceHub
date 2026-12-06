@@ -439,7 +439,7 @@ jobs:
           trap 'rm -rf "$SMOKE_DATA"' EXIT
           export ALICEHUB_DATA_DIR="$(cygpath -w "$SMOKE_DATA")"
           PKG=build-windows/AliceHub
-          for exe in AliceHub xsystem4 xsystem35 system3; do
+          for exe in AliceHub AliceHub-Classic xsystem4 xsystem35 system3; do
             test -f "$PKG/$exe.exe"
             file "$PKG/$exe.exe"
           done
@@ -455,6 +455,8 @@ jobs:
           }
           run_smoke "$PKG/xsystem4.exe" --version
           run_smoke "$PKG/xsystem35.exe" -version
+          run_smoke "$PKG/AliceHub-Classic.exe"
+          # The desktop UI opens a WebView2 window and runs until the timeout.
           run_smoke "$PKG/AliceHub.exe"
           ls -la "$SMOKE_DATA"
 

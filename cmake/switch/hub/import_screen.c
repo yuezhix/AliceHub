@@ -360,3 +360,39 @@ void hub_register_local_import(HubApp *app)
         hub_lifecycle_register(&screen.lifecycle, on_lifecycle, NULL);
     }
 }
+
+#ifdef ALICEHUB_DESKTOP_APP
+#include "desktop_core.h"
+
+bool desktop_import_start(HubApp *app, const char *path)
+{
+    if (screen.running || !path || strlen(path) >= sizeof(screen.source))
+        return false;
+    start(app, path);
+    return screen.running;
+}
+
+bool desktop_import_running(void) { return screen.running; }
+
+void desktop_import_cancel(void)
+{
+    if (screen.running)
+        atomic_store(&screen.cancel, true);
+}
+
+bool desktop_import_collect(HubApp *app, DesktopImportResult *out)
+{
+    if (!screen.running || !atomic_load(&screen.done))
+        return false;
+    join_worker();
+    memset(out, 0, sizeof(*out));
+    out->ok = screen.ok;
+    out->canceled = !screen.ok && atomic_load(&screen.cancel);
+    out->recovery = !screen.ok && strstr(screen.error, "Could not clean up the install") != NULL;
+    out->game = screen.game;
+    snprintf(out->error, sizeof(out->error), "%s", screen.error);
+    if (screen.ok && !hub_refresh_library(app))
+        snprintf(out->error, sizeof(out->error), "Could not refresh the library. Reopen AliceHub to see it.");
+    return true;
+}
+#endif

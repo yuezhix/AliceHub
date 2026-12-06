@@ -58,6 +58,13 @@ enum {
 };
 void hub_draw_panel(HubApp *, int x, int y, int w, int h, int radius, unsigned color);
 void hub_draw_label(HubApp *, int x, int baseline, int right, int size, unsigned color, const char *text);
+/* Always-active text field; typing filters live. Desktop only. */
+void hub_search_box(HubApp *, int x, int y, int w, int h, char *buf, size_t cap, const char *placeholder);
+/* Row badges for the next hub_list_art call (tone 0 neutral, 1 good, 2 note). Desktop only. */
+typedef const char *(*HubItemBadge)(const void *data, size_t index, int *tone);
+void hub_list_badges(HubApp *, HubItemBadge);
+/* Segmented filter chips; a click stores the index in *selected. Desktop only. */
+void hub_filter_chips(HubApp *, int x, int y, const char *const *labels, size_t count, size_t *selected);
 enum { HUB_UI_LANG_EN = 0, HUB_UI_LANG_ZH = 2 };
 int hub_ui_language(void);
 void hub_ui_language_load(void);

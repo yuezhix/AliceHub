@@ -18,7 +18,7 @@
 #define TASK_ID "online.install"
 #define COUNT(array) (sizeof(array) / sizeof(*(array)))
 
-typedef struct { const char *id, *title, *title_zh; } OnlineGame;
+typedef struct { const char *id, *title, *title_zh, *title_ja; } OnlineGame;
 #include "online_catalog.inc"
 
 static const char *game_title(const OnlineGame *game)
@@ -400,6 +400,61 @@ static bool contains(const char *s, const char *token)
     return !n;
 }
 
+#ifdef ALICEHUB_DESKTOP_UI
+/* Text language of each download before any patch, from a scan of every
+ * game's scripts (2026-12-06). Games not listed are Japanese. */
+static const char *const lang_zh[] = {
+    "atlachnacha", "daiakuji", "daibanchou", "daiteikoku", "dohnadohna", "escalayerreboot",
+    "evenicle2rance", "eveniclegaiden", "eveniclerance", "galzoo", "haharanman", "haniwapetit",
+    "haruurare", "ixseal", "kaerunyo", "kichikuou", "maman", "okusamajun", "okusamantr",
+    "oyakorankan", "pascha3", "rance01", "rance02", "rance03", "rance04", "rance06", "rance08",
+    "rance10", "rance1digest", "rance41", "rance42", "rance5d", "rance6after", "reishiki",
+    "sanbiki", "sdpsmaria", "sengokurance", "toushin3", "tsumamigui", "tsumamigui2", "tsumamigui3",
+    "tsumashibori", "waidonyo", "yakata2", "yorugakuru",
+};
+static const char *const lang_zh_jp_glyphs[] = {
+    "bladebriders", "darcrows", "dorapeko", "haruka", "rance09", "tsumamigui3jun", "tsumamigui3ntr",
+};
+static const char *const lang_en[] = {
+    "toushin1", "toushin2",
+};
+static const char *const lang_cn_patch[] = {
+    "evenicle", "evenicle2",
+};
+
+enum { LANG_JA, LANG_ZH, LANG_ZH_JP, LANG_EN };
+
+static bool listed(const char *const *list, size_t count, const char *id)
+{
+    for (size_t i = 0; i < count; ++i)
+        if (!strcmp(list[i], id))
+            return true;
+    return false;
+}
+
+static int game_lang(const OnlineGame *game)
+{
+    if (listed(lang_zh, COUNT(lang_zh), game->id))
+        return LANG_ZH;
+    if (listed(lang_zh_jp_glyphs, COUNT(lang_zh_jp_glyphs), game->id))
+        return LANG_ZH_JP;
+    if (listed(lang_en, COUNT(lang_en), game->id))
+        return LANG_EN;
+    return LANG_JA;
+}
+
+enum { FILTER_ALL, FILTER_CHINESE, FILTER_NO_CHINESE, FILTER_COUNT };
+static size_t lang_filter;
+static const char *const filter_labels[FILTER_COUNT] = {"All", "Has Chinese", "No Chinese"};
+
+static bool filter_ok(const OnlineGame *game)
+{
+    int lang = game_lang(game);
+    bool chinese = lang == LANG_ZH || lang == LANG_ZH_JP;
+    return lang_filter == FILTER_ALL || (lang_filter == FILTER_CHINESE) == chinese;
+}
+#endif
+
 typedef struct {
     const OnlineGame *games[COUNT(online_games)];
     size_t count;
@@ -409,8 +464,15 @@ static CatalogView view_catalog(void)
 {
     CatalogView view = {0};
     for (size_t i = 0; i < COUNT(online_games); ++i)
+#ifdef ALICEHUB_DESKTOP_UI
+        if (filter_ok(&online_games[i]))
+#endif
         if (contains(online_games[i].title, query) || contains(game_title(&online_games[i]), query) ||
-            contains(online_games[i].id, query))
+            contains(online_games[i].id, query)
+#ifdef ALICEHUB_DESKTOP_UI
+            || contains(online_games[i].title_zh, query) || contains(online_games[i].title_ja, query)
+#endif
+            )
             view.games[view.count++] = &online_games[i];
     return view;
 }
@@ -418,12 +480,27 @@ static CatalogView view_catalog(void)
 static HubItem catalog_item(const void *data, size_t i)
 {
     const OnlineGame *game = ((const CatalogView *)data)->games[i];
-    #ifdef ALICEHUB_DESKTOP_UI
+#ifdef ALICEHUB_DESKTOP_UI
     if (game_title(game) != game->title)
         return (HubItem){game_title(game), game->title};
 #endif
     return (HubItem){game_title(game), game->id};
 }
+
+#ifdef ALICEHUB_DESKTOP_UI
+static const char *catalog_badge(const void *data, size_t i, int *tone)
+{
+    static const char *const badges[] = {"Japanese text", "Chinese text", "Chinese text (JP glyphs)", "English text"};
+    const OnlineGame *game = ((const CatalogView *)data)->games[i];
+    int lang = game_lang(game);
+    *tone = lang == LANG_ZH || lang == LANG_ZH_JP ? 1 : 0;
+    if (lang == LANG_JA && listed(lang_cn_patch, COUNT(lang_cn_patch), game->id)) {
+        *tone = 2;
+        return "Japanese text · CN patch in Mods";
+    }
+    return badges[lang];
+}
+#endif
 
 static bool catalog_artwork(const void *data, size_t i, char key[HUB_PATH_SIZE])
 {
@@ -435,7 +512,13 @@ static void catalog_draw(HubApp *app, size_t *focus, const HubGame *unused)
 {
     (void)unused;
     collect(app);
+#ifdef ALICEHUB_DESKTOP_UI
+    char count_text[32];
+    snprintf(count_text, sizeof(count_text), "%zu games", consent ? view_catalog().count : COUNT(online_games));
+    hub_heading(app, "Online catalog", consent ? count_text : "ALICEHUB CDN");
+#else
     hub_heading(app, "Online catalog", *query && consent ? query : "ALICEHUB CDN");
+#endif
     if (!recovery_ok) {
         hub_empty(app, "SD recovery needed", "Online installs are unavailable. Local games can still be used.");
         hub_hints(app, NULL, "Back", "Tasks");
@@ -446,11 +529,23 @@ static void catalog_draw(HubApp *app, size_t *focus, const HubGame *unused)
         CatalogView view = view_catalog();
         if (*focus >= view.count)
             *focus = 0;
+#ifdef ALICEHUB_DESKTOP_UI
+        hub_search_box(app, 776, 160, 440, 48, query, sizeof(query),
+                       "Search by name (Chinese, English or Japanese)");
+        hub_filter_chips(app, 776, 116, filter_labels, FILTER_COUNT, &lang_filter);
+        hub_list_badges(app, catalog_badge);
+        if (view.count)
+            hub_list_art(app, view.count, *focus, catalog_item, catalog_artwork, &view);
+        else
+            hub_empty(app, "No matching games", "Try another name, or press Esc to clear the search.");
+        hub_hints_extra(app, view.count ? "Details" : NULL, "Back", "Tasks", NULL, view.count > 5);
+#else
         if (view.count)
             hub_list_art(app, view.count, *focus, catalog_item, catalog_artwork, &view);
         else
             hub_empty(app, "No matching games", "Press Y to change the search.");
         hub_hints_extra(app, view.count ? "Details" : NULL, "Back", "Tasks", "Search", view.count > 5);
+#endif
     }
 }
 
@@ -476,7 +571,12 @@ static bool catalog_input(HubApp *app, size_t *focus, const HubGame *unused, Hub
     if (!consent)
         return input == HUB_CONFIRM && hub_push(app, "online.terms", NULL);
     if (input == HUB_SECONDARY) {
+#ifdef ALICEHUB_DESKTOP_UI
+        lang_filter = (lang_filter + 1) % FILTER_COUNT;
+        *focus = 0;
+#else
         search(app, focus);
+#endif
         return true;
     }
     CatalogView view = view_catalog();

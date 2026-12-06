@@ -86,6 +86,7 @@ add_custom_command(OUTPUT "${online_catalog}" "${game_titles}"
   DEPENDS generate_online_catalog.py "${online_kotlin}/GameCatalog.kt"
     "${online_kotlin}/OnlineInstaller.kt" "${online_android}/res/values/strings.xml"
     "${online_android}/res/values-zh/strings.xml"
+    "${online_android}/res/values-ja/strings.xml"
   VERBATIM)
 target_sources(AliceHub PRIVATE online.c online_download.c online_install.c online_manifest.c
   game_titles.c "${online_catalog}" "${game_titles}")

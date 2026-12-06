@@ -22,8 +22,12 @@
 #include <shobjidl.h>
 #include "WebView2.h"
 #elif defined(__APPLE__)
-#include <objc/message.h>
-#include <objc/runtime.h>
+// host_mac.mm
+std::string mac_pick_path(int kind, const char *title);
+bool mac_open_path(const char *path);
+void mac_window_show(void *window, bool show);
+void mac_window_fullscreen(void *window, bool on);
+void mac_setup_menu(bool chinese);
 #else
 #include <gtk/gtk.h>
 #endif
@@ -184,9 +188,7 @@ extern "C" bool desktop_pick_path(int kind, const char *title, char *out, size_t
         dialog->Release();
         return path;
 #elif defined(__APPLE__)
-        (void)kind;
-        (void)title;
-        return std::string();
+        return mac_pick_path(kind, title);
 #else
         GtkWidget *dialog = gtk_file_chooser_dialog_new(
             title, GTK_WINDOW(g_view->window().value()),
@@ -219,8 +221,7 @@ extern "C" bool desktop_open_path(const char *path)
             c = L'\\';
     return (INT_PTR)ShellExecuteW(nullptr, L"open", wide.c_str(), nullptr, nullptr, SW_SHOWNORMAL) > 32;
 #elif defined(__APPLE__)
-    std::string cmd = "open '" + std::string(path) + "'";
-    return system(cmd.c_str()) == 0;
+    return on_ui<bool>([path]() -> bool { return mac_open_path(path); });
 #else
     char *uri = g_filename_to_uri(path, nullptr, nullptr);
     if (!uri)
@@ -246,7 +247,7 @@ extern "C" void desktop_window_hide_for_game(bool hide)
             }
         }
 #elif defined(__APPLE__)
-        (void)hide;
+        mac_window_show(g_view->window().value(), !hide);
 #else
         GtkWidget *window = GTK_WIDGET(g_view->window().value());
         if (hide)
@@ -287,7 +288,9 @@ extern "C" void desktop_window_set_fullscreen(bool on)
             SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
                          SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
         }
-#elif !defined(__APPLE__)
+#elif defined(__APPLE__)
+        mac_window_fullscreen(g_view->window().value(), on);
+#else
         GtkWindow *window = GTK_WINDOW(g_view->window().value());
         if (on)
             gtk_window_fullscreen(window);
@@ -514,6 +517,8 @@ int main(int argc, char **argv)
             SendMessageW(hwnd, WM_SETICON, ICON_SMALL, (LPARAM)icon);
         }
         tune_webview2();
+#elif defined(__APPLE__)
+        mac_setup_menu(desktop_ui_language_zh());
 #endif
         view.init(bridge_script);
         view.bind("__hubCall", [](std::string id, std::string req, void *) { handle_call(id, req); }, nullptr);

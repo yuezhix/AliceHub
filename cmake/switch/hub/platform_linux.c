@@ -26,6 +26,9 @@
 #include <stdatomic.h>
 #include <strings.h>
 #include <sys/wait.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 extern char **environ;
 #endif
 
@@ -70,10 +73,17 @@ static void trim_trailing_slashes(char *path)
 static bool get_exe_dir(char out[HUB_PATH_SIZE])
 {
     char exe[HUB_PATH_SIZE];
+#ifdef __APPLE__
+    char raw[HUB_PATH_SIZE];
+    uint32_t raw_size = sizeof(raw);
+    if (_NSGetExecutablePath(raw, &raw_size) != 0 || !realpath(raw, exe))
+        return false;
+#else
     ssize_t len = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
     if (len <= 0 || (size_t)len >= sizeof(exe))
         return false;
     exe[len] = '\0';
+#endif
     char *slash = strrchr(exe, '/');
     if (!slash)
         return false;
@@ -252,6 +262,14 @@ static void resolve_root_once(void)
     } else {
         const char *xdg = getenv("XDG_DATA_HOME");
         const char *home = getenv("HOME");
+#ifdef __APPLE__
+        /* An app bundle is read-only once signed; data goes where macOS apps keep theirs. */
+        xdg = NULL;
+        if (home && home[0] == '/' &&
+            (size_t)snprintf(candidate, sizeof(candidate), "%s/Library/Application Support/AliceHub", home) < sizeof(candidate)) {
+            strcpy(resolved_root, candidate);
+        } else
+#endif
         if (xdg && xdg[0] == '/' &&
             (size_t)snprintf(candidate, sizeof(candidate), "%s/AliceHub", xdg) < sizeof(candidate)) {
             strcpy(resolved_root, candidate);
@@ -289,6 +307,14 @@ static void resolve_asset_dir_once(void)
             return;
     }
     if (get_exe_dir(exe_dir)) {
+#ifdef __APPLE__
+        /* AliceHub.app/Contents/MacOS/<exe> -> Contents/Resources/share/alicehub */
+        if ((size_t)snprintf(candidate, sizeof(candidate), "%s/../Resources/share/alicehub", exe_dir) < sizeof(candidate) &&
+            is_dir(candidate)) {
+            strcpy(resolved_asset_dir, candidate);
+            return;
+        }
+#endif
         if ((size_t)snprintf(candidate, sizeof(candidate), "%s/../share/alicehub", exe_dir) < sizeof(candidate) &&
             is_dir(candidate)) {
             strcpy(resolved_asset_dir, candidate);
@@ -409,6 +435,9 @@ bool hub_engine_path(char out[HUB_PATH_SIZE], HubEngine engine)
 
 const char *hub_platform_badge(void)
 {
+#ifdef __APPLE__
+    return "MAC HUB";
+#endif
     return "LINUX HUB";
 }
 

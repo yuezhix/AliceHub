@@ -228,6 +228,15 @@ static cJSON *m_progress_dismiss(const cJSON *params, char error[256])
 
 /* ---- app ----------------------------------------------------------------- */
 
+bool desktop_ui_language_zh(void)
+{
+#ifdef ALICEHUB_DESKTOP_UI
+    return hub_ui_language() == HUB_UI_LANG_ZH;
+#else
+    return false;
+#endif
+}
+
 static cJSON *m_app_info(const cJSON *params, char error[256])
 {
     (void)params;

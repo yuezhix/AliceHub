@@ -131,6 +131,14 @@ static bool gallery_set(const HubGame *game, bool on)
 static Builtin builtin_kind(const HubGame *game)
 {
     char dir[HUB_PATH_SIZE];
+    if (game->engine == HUB_XSYSTEM35) {
+        /* Profiles in xsystem35/src/escalayer_modifier.c (s35g_profiles). */
+        static const char *const s39[] = {
+            "nightdemon", "夢鬼", "梦鬼", "recross", "リ・クルス", "cielclaire", "シエル", "tsumamigui",
+            "妻みぐい", "rance5d", "rance 5d", "ランス5D", "ランス５Ｄ", "兰斯5D", "daiakuji", "大悪司", "大恶司",
+        };
+        return name_has(game->name, s39, sizeof(s39) / sizeof(*s39)) ? BUILTIN_MENU : BUILTIN_NONE;
+    }
     if (game->engine != HUB_XSYSTEM4 || !hub_game_path(hub_root(), game, dir))
         return BUILTIN_NONE;
     if (hub_save_supported(dir))

@@ -11,6 +11,7 @@ static bool ctrl_skip;
 enum {
     CTRL_SKIP = 0,
     RESTART_GAME = 1,
+    GALLERY_UNLOCK = 2,
     ACT_BASE = 10,
     LOCK_BASE = 30,
     SYS35_MAX_ACTIONS = 8,
@@ -108,6 +109,13 @@ static size_t options(void *context, bool modifiers, SwitchMenuRow *rows)
         SDL_strlcpy(rows[0].value, ctrl_skip ? "On" : "Off", sizeof(rows[0].value));
         rows[1] = (SwitchMenuRow){.label = "Restart game", .action = RESTART_GAME, .confirm = true, .close_after = true};
         SDL_strlcpy(rows[1].value, "Reset", sizeof(rows[1].value));
+#ifdef ALICEHUB_DESKTOP_UI
+        if (xsystem35_gallery_unlock_available()) {
+            rows[2] = (SwitchMenuRow){.label = "Unlock all CG & replays", .action = GALLERY_UNLOCK, .confirm = true};
+            SDL_strlcpy(rows[2].value, "Run", sizeof(rows[2].value));
+            return 3;
+        }
+#endif
         return 2;
     }
     const Sys35GameSpec *spec = current_spec();
@@ -151,6 +159,13 @@ static void activate(void *context, int action, int direction, char *status)
         xsystem35_modifier_apply_action("sys35_restart_game");
         return;
     }
+#ifdef ALICEHUB_DESKTOP_UI
+    if (action == GALLERY_UNLOCK) {
+        xsystem35_modifier_apply_action("s35_unlock_gallery");
+        snprintf(status, SWITCH_MENU_STATUS, "Queued for when the game resumes.");
+        return;
+    }
+#endif
     const Sys35GameSpec *spec = current_spec();
     if (!spec)
         return;

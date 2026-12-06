@@ -10,6 +10,8 @@
 #include "nact.h"
 #include "utfsjis.h"
 #include "variable.h"
+#include "savedata.h"
+#include "system.h"
 #include "escalayer_modifier.h"
 
 #define ESC_LOCK_HP_FULL     (1 << 0)
@@ -1083,11 +1085,196 @@ static void apply_single_action_locked(const char *spec) {
 	}
 }
 
+
+/* =========================================================================
+ * Gallery unlock for System 3.9 titles whose CG / replay flags are named
+ * variables. Each profile mirrors what the game's own script does when a CG
+ * or scene is seen, then persists the data with the same QE / QP call the
+ * script uses (decompiled with xsys35dc). Escalayer has esc_unlock_gallery.
+ * ========================================================================= */
+
+enum s35g_op { S35G_FILL, S35G_SET_AT, S35G_SCALAR };
+enum s35g_save { S35G_NONE, S35G_FILE, S35G_SLOT };
+
+struct s35g_var {
+	const char *name;   /* UTF-8; SJIS / GBK variants are matched too */
+	enum s35g_op op;
+	int value;          /* fill value / scalar value */
+	int index;          /* S35G_SET_AT, or max count for S35G_FILL (0 = whole array) */
+	enum s35g_save save;
+	const char *file;   /* S35G_FILE */
+	int slot;           /* S35G_SLOT: QP slot number as written in the script (1-based) */
+	int count;          /* elements saved from [0] */
+};
+
+struct s35g_profile {
+	const char *game;   /* log label */
+	enum s35_mod_game only_for; /* S35_GAME_NONE: match by variable names */
+	struct s35g_var vars[6];
+};
+
+static const struct s35g_profile s35g_profiles[] = {
+	{ "nightdemon", S35_GAME_NONE, {
+		{ "awCGW", S35G_FILL, 1, 0, S35G_FILE, "system3.asd", 0, 65535 },
+		{ "awRec", S35G_FILL, 1, 0, S35G_FILE, "system4.asd", 0, 65535 },
+	} },
+	{ "onlyyourecross", S35_GAME_NONE, {
+		{ "ＣＧ見た", S35G_FILL, 1, 8000, S35G_SLOT, NULL, 26, 8000 },
+		{ "おまけモード", S35G_SCALAR, 1, 0, S35G_NONE, NULL, 0, 0 },
+	} },
+	{ "cielclaire", S35_GAME_NONE, {
+		{ "CG_回数", S35G_FILL, 1, 10000, S35G_SLOT, NULL, 10, 10000 },
+		{ "未読EV", S35G_FILL, 1, 1000, S35G_SLOT, NULL, 10, 1000 },
+		{ "クリアした", S35G_SCALAR, 1, 0, S35G_NONE, NULL, 0, 0 },
+		{ "セーブした", S35G_SCALAR, 1, 0, S35G_NONE, NULL, 0, 0 },
+		{ "最新", S35G_SCALAR, -1, 0, S35G_SLOT, NULL, 10, 3 }, /* -1: keep value, just save 最新..セーブした */
+	} },
+	{ "tsumamigui2", S35_GAME_NONE, {
+		{ "☆イベント回想", S35G_FILL, 1, 1024, S35G_SLOT, NULL, 26, 1024 },
+	} },
+	{ "tsumamigui", S35_GAME_NONE, {
+		{ "イベント見た", S35G_FILL, 2, 1024, S35G_SLOT, NULL, 26, 1024 },
+		{ "前から後ろから", S35G_SCALAR, 1, 0, S35G_SLOT, NULL, 26, 1 },
+	} },
+	{ "rance5d", S35_GAME_NONE, {
+		{ "avExSave", S35G_SET_AT, 99, 11, S35G_NONE, NULL, 0, 0 },
+		{ "avExSave", S35G_SET_AT, 99, 12, S35G_FILE, "Save/Rance5dSystem.asd", 0, 65535 },
+	} },
+	/* SAVE_SP writes these to 大悪司SZ.ASD every main-loop turn. */
+	{ "daiakuji", S35_GAME_DAIAKUJI, {
+		{ "SCG", S35G_FILL, 1, 202, S35G_NONE, NULL, 0, 0 },
+		{ "SIT", S35G_FILL, 1, 50, S35G_NONE, NULL, 0, 0 },
+		{ "SVG", S35G_FILL, 1, 52, S35G_NONE, NULL, 0, 0 },
+	} },
+};
+
+#define S35G_NPROFILES ((int)(sizeof(s35g_profiles) / sizeof(s35g_profiles[0])))
+
+static struct {
+	bool checked;
+	int profile;
+	int var[6];
+} s35g = { false, -1, { -1, -1, -1, -1, -1, -1 } };
+
+static int s35g_find_profile_locked(void) {
+	if (s35g.checked)
+		return s35g.profile;
+	s35g.checked = true;
+	s35g.profile = -1;
+	if (!nact || nact->ain.varnum <= 0)
+		return -1;
+	refresh_escalayer_cache_locked();
+	struct s35_var_table_cache tc;
+	var_table_cache_init(&tc);
+	for (int p = 0; p < S35G_NPROFILES && s35g.profile < 0; p++) {
+		const struct s35g_profile *pr = &s35g_profiles[p];
+		if (pr->only_for != S35_GAME_NONE && esc_cache.game != pr->only_for)
+			continue;
+		bool all = true;
+		for (int i = 0; i < 6; i++) {
+			s35g.var[i] = pr->vars[i].name ? find_var_names_cached(&tc, NULL, pr->vars[i].name) : -1;
+			if (pr->vars[i].name && s35g.var[i] < 0)
+				all = false;
+		}
+		if (all)
+			s35g.profile = p;
+	}
+	var_table_cache_free(&tc);
+	if (s35g.profile >= 0)
+		NOTICE("Gallery unlock: %s profile", s35g_profiles[s35g.profile].game);
+	return s35g.profile;
+}
+
+static int s35g_apply_var(const struct s35g_var *v, int var) {
+	struct VarRef ref;
+	vmvar_t *first = v_ref_indexed(var, 0, &ref);
+	bool array = first && ref.page > 0 && ref.page < 256 && varPage[ref.page].value;
+	int changed = 0;
+	switch (v->op) {
+	case S35G_FILL:
+		if (!array)
+			return 0;
+		{
+			int len = v_boundSliceSize(&ref);
+			if (v->index > 0 && len > v->index)
+				len = v->index;
+			for (int i = 0; i < len; i++) {
+				vmvar_t *e = &varPage[ref.page].value[ref.index + i];
+				if (*e < (vmvar_t)v->value) {
+					*e = (vmvar_t)v->value;
+					changed++;
+				}
+			}
+		}
+		break;
+	case S35G_SET_AT:
+		if (!array || v_boundSliceSize(&ref) <= v->index)
+			return 0;
+		varPage[ref.page].value[ref.index + v->index] = (vmvar_t)v->value;
+		changed = 1;
+		break;
+	case S35G_SCALAR:
+		if (v->value >= 0 && esc_valid_var(var)) {
+			if (array)
+				varPage[ref.page].value[ref.index] = (vmvar_t)v->value;
+			else
+				sysVar[var] = (vmvar_t)v->value;
+			changed = 1;
+		}
+		break;
+	}
+	return changed;
+}
+
+static void s35g_save_var(const struct s35g_var *v, int var) {
+	if (v->save == S35G_NONE)
+		return;
+	struct VarRef ref;
+	if (!v_ref_indexed(var, 0, &ref))
+		return;
+	vmvar_t saved_rnd = sysVar[0];
+	int rc;
+	if (v->save == S35G_FILE) {
+		char *name = strdup(v->file);
+		rc = name ? save_vars_to_file(name, &ref, v->count) : SAVE_SAVEERR;
+		free(name);
+	} else {
+		rc = save_savePartial(v->slot - 1, &ref, v->count);
+	}
+	sysVar[0] = saved_rnd;
+	if (rc > 200)
+		WARNING("Gallery unlock: could not save %s (%d)", v->name, rc);
+}
+
+static void s35g_unlock_locked(void) {
+	int p = s35g_find_profile_locked();
+	if (p < 0)
+		return;
+	const struct s35g_profile *pr = &s35g_profiles[p];
+	int changed = 0;
+	for (int i = 0; i < 6 && pr->vars[i].name; i++)
+		changed += s35g_apply_var(&pr->vars[i], s35g.var[i]);
+	for (int i = 0; i < 6 && pr->vars[i].name; i++)
+		s35g_save_var(&pr->vars[i], s35g.var[i]);
+	NOTICE("Gallery unlock: %s, %d values set", pr->game, changed);
+}
+
+bool xsystem35_gallery_unlock_available(void)
+{
+	pthread_mutex_lock(&esc_cache_lock);
+	bool avail = s35g_find_profile_locked() >= 0;
+	pthread_mutex_unlock(&esc_cache_lock);
+	return avail;
+}
+
 static void apply_single_action_sdl_thread(const char *spec) {
 	if (!spec || !spec[0])
 		return;
 	pthread_mutex_lock(&esc_cache_lock);
-	apply_single_action_locked(spec);
+	if (strcmp(spec, "s35_unlock_gallery") == 0)
+		s35g_unlock_locked();
+	else
+		apply_single_action_locked(spec);
 	pthread_mutex_unlock(&esc_cache_lock);
 }
 
@@ -1341,6 +1528,8 @@ void escalayer_modifier_reset(bool active)
 {
 	pthread_mutex_lock(&esc_cache_lock);
 	reset_cache_indices_locked();
+	s35g.checked = false;
+	s35g.profile = -1;
 	s_none_state_published = false;
 	pthread_mutex_unlock(&esc_cache_lock);
 	pthread_mutex_lock(&live_state_lock);

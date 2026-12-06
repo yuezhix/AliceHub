@@ -289,23 +289,32 @@ jobs:
             file "$APP/$exe"
           done
           export ALICEHUB_DATA_DIR="$(mktemp -d)"
-          "$APP/xsystem4" --version || true
+          # macOS has no timeout(1): run in the background, stop after 8 s.
+          # Exiting early with an error fails the step; still running passes.
           run_smoke() {
             set +e
-            "$@" & pid=$!
-            sleep 8
+            "$@" &
+            local pid=$!
+            for _ in 1 2 3 4 5 6 7 8; do
+              sleep 1
+              kill -0 "$pid" 2>/dev/null || break
+            done
             if kill -0 "$pid" 2>/dev/null; then
-              kill "$pid"; wait "$pid" 2>/dev/null
+              kill -9 "$pid" 2>/dev/null
+              wait "$pid" 2>/dev/null
               set -e
               return 0
             fi
-            wait "$pid"; rc=$?
+            wait "$pid"
+            local rc=$?
             set -e
             if [ "$rc" -ne 0 ]; then
               echo "::error::Smoke test failed for '$*' (exit ${rc})"
               exit "$rc"
             fi
           }
+          perl -e 'alarm 10; exec @ARGV' "$APP/xsystem4" --version || true
+          run_smoke "$APP/AliceHub-Classic"
           run_smoke "$APP/AliceHub"
           ls -la "$ALICEHUB_DATA_DIR"
 

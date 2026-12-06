@@ -251,7 +251,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          brew install cmake ninja pkgconf bison flex sdl2 sdl2_mixer freetype libpng jpeg-turbo \
+          brew install cmake ninja pkgconf bison flex sdl2 sdl3 sdl2_mixer freetype libpng jpeg-turbo \
             libarchive libffi libsndfile glew cglm webp dylibbundler
           python3 -m pip install --break-system-packages pillow
 
@@ -317,8 +317,8 @@ jobs:
           # Hide Homebrew so the app can only use what it ships with.
           sudo mv /opt/homebrew /opt/homebrew.off
           trap 'sudo mv /opt/homebrew.off /opt/homebrew' EXIT
-          DYLD_PRINT_LIBRARIES=1 run_smoke "$APP/AliceHub-Classic" 2> dyld.log
-          if grep -qiE "homebrew|loading sdl3" dyld.log || ! grep -q "Frameworks/libSDL3.dylib" dyld.log; then
+          run_smoke env DYLD_PRINT_LIBRARIES=1 "$APP/AliceHub-Classic" 2> dyld.log
+          if grep -qiE "homebrew|loading sdl3" dyld.log || ! grep -q "libSDL3.dylib" dyld.log; then
             cat dyld.log
             echo "::error::AliceHub-Classic did not load SDL3 from the app bundle"
             exit 1

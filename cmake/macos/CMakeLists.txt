@@ -82,6 +82,12 @@ find_package(ZLIB REQUIRED)
 find_package(CURL REQUIRED)
 find_package(LibArchive REQUIRED)
 find_package(Threads REQUIRED)
+# Homebrew's SDL2_mixer.pc requires fluidsynth -> readline, which pkg-config
+# cannot resolve, leaving xsystem35's pkg_check_modules() without libraries.
+# Hand xsystem35 the CMake package instead (it uses sdl_mixer when defined).
+find_package(SDL2_mixer CONFIG REQUIRED)
+add_library(sdl_mixer INTERFACE)
+target_link_libraries(sdl_mixer INTERFACE SDL2_mixer::SDL2_mixer)
 
 # Build AliceHub (SDL Hub) and the bundled AliceSoft engines.
 set(ALICEHUB_ENGINE_TARGETS AliceHub xsystem4 xsystem35)

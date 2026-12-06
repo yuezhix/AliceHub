@@ -481,18 +481,26 @@ static HubItem catalog_item(const void *data, size_t i)
 {
     const OnlineGame *game = ((const CatalogView *)data)->games[i];
 #ifdef ALICEHUB_DESKTOP_UI
-    static const char *const badges[] = {"Japanese text", "Chinese text", "Chinese text (JP glyphs)", "English text"};
-    int lang = game_lang(game);
-    HubItem item = {game_title(game), game_title(game) != game->title ? game->title : game->id,
-                    badges[lang], lang == LANG_ZH || lang == LANG_ZH_JP ? 1 : 0};
-    if (lang == LANG_JA && listed(lang_cn_patch, COUNT(lang_cn_patch), game->id)) {
-        item.badge = "Japanese text · CN patch in Mods";
-        item.badge_tone = 2;
-    }
-    return item;
+    if (game_title(game) != game->title)
+        return (HubItem){game_title(game), game->title};
 #endif
     return (HubItem){game_title(game), game->id};
 }
+
+#ifdef ALICEHUB_DESKTOP_UI
+static const char *catalog_badge(const void *data, size_t i, int *tone)
+{
+    static const char *const badges[] = {"Japanese text", "Chinese text", "Chinese text (JP glyphs)", "English text"};
+    const OnlineGame *game = ((const CatalogView *)data)->games[i];
+    int lang = game_lang(game);
+    *tone = lang == LANG_ZH || lang == LANG_ZH_JP ? 1 : 0;
+    if (lang == LANG_JA && listed(lang_cn_patch, COUNT(lang_cn_patch), game->id)) {
+        *tone = 2;
+        return "Japanese text · CN patch in Mods";
+    }
+    return badges[lang];
+}
+#endif
 
 static bool catalog_artwork(const void *data, size_t i, char key[HUB_PATH_SIZE])
 {
@@ -525,6 +533,7 @@ static void catalog_draw(HubApp *app, size_t *focus, const HubGame *unused)
         hub_search_box(app, 776, 160, 440, 48, query, sizeof(query),
                        "Search by name (Chinese, English or Japanese)");
         hub_filter_chips(app, 776, 116, filter_labels, FILTER_COUNT, &lang_filter);
+        hub_list_badges(app, catalog_badge);
         if (view.count)
             hub_list_art(app, view.count, *focus, catalog_item, catalog_artwork, &view);
         else

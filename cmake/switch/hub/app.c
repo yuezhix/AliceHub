@@ -151,6 +151,7 @@ struct HubApp {
     char live_comp[128];
     unsigned live_tick;
     size_t *chip_target;
+    HubItemBadge list_badge;
 #endif
 };
 
@@ -371,6 +372,8 @@ void hub_search_box(HubApp *app, int x, int y, int w, int h, char *buf, size_t c
     app->live_cap = cap;
     app->live_rect = (SDL_Rect){x, y, w, h};
 }
+
+void hub_list_badges(HubApp *app, HubItemBadge badge) { app->list_badge = badge; }
 
 static void live_changed(HubApp *app);
 static int text_width(const char *text, int ascii, int wide);
@@ -946,15 +949,16 @@ static void desk_list(HubApp *app, size_t count, size_t focus, HubItems items, H
         const u16 *image = visible_artwork(app, i, artwork, data, false);
         if (image)
             picker_image(p, 74, y + 5, 40, 40, 6, image);
-        int title_right = 850;
-        if (item.badge) {
+        int title_right = 850, tone = 0;
+        const char *badge = app->list_badge ? app->list_badge(data, i, &tone) : NULL;
+        if (badge) {
             static const unsigned bg[] = {0x313849, 0x1E4D3A, 0x4D3F1E};
             static const unsigned fg[] = {0xC4C6D0, 0x9EE6B8, 0xF0D08A};
-            int tone = item.badge_tone >= 0 && item.badge_tone <= 2 ? item.badge_tone : 0;
-            int bw = text_width(item.badge, 9, 16) + 24;
+            tone = tone >= 0 && tone <= 2 ? tone : 0;
+            int bw = text_width(badge, 9, 16) + 24;
             int bx = 850 - bw;
             picker_panel(p, bx, y + 13, bw, 24, 12, bg[tone]);
-            picker_label(p, bx + 12, y + 30, bx + bw - 6, 15, fg[tone], item.badge);
+            picker_label(p, bx + 12, y + 30, bx + bw - 6, 15, fg[tone], badge);
             title_right = bx - 12;
         }
         picker_label(p, artwork ? 128 : 84, y + 33, title_right, 21, INK, item.title);
@@ -964,6 +968,7 @@ static void desk_list(HubApp *app, size_t count, size_t focus, HubItems items, H
                     strlen(item.title) > 60 ? item.title : NULL, NULL);
     }
     desk_scrollbar(app, 1226, 239, DESK_LIST_ROWS * DESK_ROW_STEP - 4, first, count, DESK_LIST_ROWS);
+    app->list_badge = NULL;
 }
 #endif
 
@@ -1143,6 +1148,7 @@ static void draw_frame_contents(HubApp *app)
     app->scroll_rows = app->scroll_visible = 0;
     app->live_buf = NULL;
     app->chip_target = NULL;
+    app->list_badge = NULL;
 #endif
     Picker *p = &app->picker;
     picker_begin(p, false);

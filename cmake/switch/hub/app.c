@@ -65,7 +65,8 @@ typedef enum {
     HIT_MENU_BACKDROP,
     HIT_SCROLLBAR,
     HIT_SEARCH_BOX,
-    HIT_SEARCH_CLEAR
+    HIT_SEARCH_CLEAR,
+    HIT_FILTER_CHIP
 } HitKind;
 
 typedef struct {
@@ -149,6 +150,7 @@ struct HubApp {
     SDL_Rect live_rect;
     char live_comp[128];
     unsigned live_tick;
+    size_t *chip_target;
 #endif
 };
 
@@ -368,6 +370,28 @@ void hub_search_box(HubApp *app, int x, int y, int w, int h, char *buf, size_t c
     app->live_buf = buf;
     app->live_cap = cap;
     app->live_rect = (SDL_Rect){x, y, w, h};
+}
+
+static void live_changed(HubApp *app);
+static int text_width(const char *text, int ascii, int wide);
+
+void hub_filter_chips(HubApp *app, int x, int y, const char *const *labels, size_t count, size_t *selected)
+{
+    Picker *p = &app->picker;
+    for (size_t i = 0; i < count; ++i) {
+        int w = text_width(labels[i], 9, 17) + 32, h = 36;
+        bool on = i == *selected, hot = hub_mouse_over(app, x, y, w, h);
+        if (on) {
+            picker_panel(p, x, y, w, h, h / 2, PRIMARY);
+        } else {
+            picker_panel(p, x, y, w, h, h / 2, hot ? 0x59617A : OUTLINE);
+            picker_panel(p, x + 1, y + 1, w - 2, h - 2, h / 2 - 1, hot ? CHIP : SURFACE);
+        }
+        picker_label(p, x + 16, y + 25, x + w - 6, 17, on ? ON_PRIMARY : INK, labels[i]);
+        add_hit_tip(app, x, y, w, h, HIT_FILTER_CHIP, i, HUB_CONFIRM, NULL, NULL);
+        x += w + 8;
+    }
+    app->chip_target = selected;
 }
 
 static void live_changed(HubApp *app)
@@ -922,7 +946,18 @@ static void desk_list(HubApp *app, size_t count, size_t focus, HubItems items, H
         const u16 *image = visible_artwork(app, i, artwork, data, false);
         if (image)
             picker_image(p, 74, y + 5, 40, 40, 6, image);
-        picker_label(p, artwork ? 128 : 84, y + 33, 850, 21, INK, item.title);
+        int title_right = 850;
+        if (item.badge) {
+            static const unsigned bg[] = {0x313849, 0x1E4D3A, 0x4D3F1E};
+            static const unsigned fg[] = {0xC4C6D0, 0x9EE6B8, 0xF0D08A};
+            int tone = item.badge_tone >= 0 && item.badge_tone <= 2 ? item.badge_tone : 0;
+            int bw = text_width(item.badge, 9, 16) + 24;
+            int bx = 850 - bw;
+            picker_panel(p, bx, y + 13, bw, 24, 12, bg[tone]);
+            picker_label(p, bx + 12, y + 30, bx + bw - 6, 15, fg[tone], item.badge);
+            title_right = bx - 12;
+        }
+        picker_label(p, artwork ? 128 : 84, y + 33, title_right, 21, INK, item.title);
         if (item.subtitle)
             picker_label(p, 870, y + 32, 1196, 17, MUTED, item.subtitle);
         add_hit_tip(app, 64, y, 1152, DESK_ROW_H, HIT_LIST_ROW, i, HUB_CONFIRM,
@@ -1107,6 +1142,7 @@ static void draw_frame_contents(HubApp *app)
 #ifdef ALICEHUB_DESKTOP_UI
     app->scroll_rows = app->scroll_visible = 0;
     app->live_buf = NULL;
+    app->chip_target = NULL;
 #endif
     Picker *p = &app->picker;
     picker_begin(p, false);
@@ -1650,6 +1686,12 @@ static void desktop_mouse_down(HubApp *app, const SDL_MouseButtonEvent *b)
         break;
     case HIT_SEARCH_BOX:
         app->dirty = true;
+        break;
+    case HIT_FILTER_CHIP:
+        if (app->chip_target && *app->chip_target != hit->index) {
+            *app->chip_target = hit->index;
+            live_changed(app);
+        }
         break;
     case HIT_SEARCH_CLEAR:
         if (app->live_buf) {

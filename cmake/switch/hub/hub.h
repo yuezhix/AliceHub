@@ -60,6 +60,8 @@ void hub_draw_panel(HubApp *, int x, int y, int w, int h, int radius, unsigned c
 void hub_draw_label(HubApp *, int x, int baseline, int right, int size, unsigned color, const char *text);
 /* Always-active text field; typing filters live. Desktop only. */
 void hub_search_box(HubApp *, int x, int y, int w, int h, char *buf, size_t cap, const char *placeholder);
+/* Segmented filter chips; a click stores the index in *selected. Desktop only. */
+void hub_filter_chips(HubApp *, int x, int y, const char *const *labels, size_t count, size_t *selected);
 enum { HUB_UI_LANG_EN = 0, HUB_UI_LANG_ZH = 2 };
 int hub_ui_language(void);
 void hub_ui_language_load(void);
@@ -74,7 +76,8 @@ bool hub_set_game_font_mode(int mode);
 const char *hub_game_title(const HubGame *game);
 bool hub_game_title_matches(const HubGame *game, const char *query);
 
-typedef struct { const char *title, *subtitle; } HubItem;
+/* badge/badge_tone are drawn only by the desktop list (tone 0 neutral, 1 good, 2 note). */
+typedef struct { const char *title, *subtitle, *badge; int badge_tone; } HubItem;
 typedef HubItem (*HubItems)(const void *, size_t);
 typedef bool (*HubArtworkKey)(const void *, size_t, char key[HUB_PATH_SIZE]);
 bool hub_move_focus(size_t *, size_t count, size_t columns, size_t page, HubInput);

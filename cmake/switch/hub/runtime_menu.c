@@ -16,6 +16,9 @@
 #endif
 #include <ft2build.h>
 #include FT_FREETYPE_H
+#ifdef ALICEHUB_DESKTOP_UI
+#include "runtime_menu_text.h"
+#endif
 
 enum { PANEL_W = 640, PANEL_H = 360, VISIBLE_ROWS = 6 };
 enum { MENU_RESUME = -1, MENU_CAPTURE = -2, MENU_MODIFIERS = -3 };
@@ -260,9 +263,18 @@ static void text(SDL_Surface *panel, FT_Face face, int x, int y, int limit, int 
                  Uint32 rgb, const char *str)
 {
     FT_Set_Pixel_Sizes(face, 0, size);
+#ifdef ALICEHUB_DESKTOP_UI
+    str = menu_tr(str);
+    for (size_t step = 0; *str && x < limit; str += step) {
+        unsigned long cp;
+        step = menu_utf8_next(str, &cp);
+        if (FT_Load_Char(face, cp, FT_LOAD_RENDER))
+            continue;
+#else
     for (; *str && x < limit; ++str) {
         if (FT_Load_Char(face, (unsigned char)*str, FT_LOAD_RENDER))
             continue;
+#endif
         FT_GlyphSlot glyph = face->glyph;
         FT_Bitmap *bmp = &glyph->bitmap;
         for (unsigned j = 0; j < bmp->rows; ++j) {
@@ -415,7 +427,15 @@ bool switch_menu_poll(const SwitchMenu *menu, void *context)
         return false;
 #ifdef ALICEHUB_LINUX
     char font_path[HUB_PATH_SIZE];
+#ifdef ALICEHUB_DESKTOP_UI
+    /* The Hub passes the system CJK font so translated menu text renders. */
+    const char *menu_font = getenv("ALICEHUB_MENU_FONT");
+    if (menu_font && *menu_font)
+        FT_New_Face(library, menu_font, 0, &face);
+    if (!face && menu->font && hub_asset_path(font_path, menu->font))
+#else
     if (menu->font && hub_asset_path(font_path, menu->font))
+#endif
         FT_New_Face(library, font_path, 0, &face);
     if (!face && hub_asset_path(font_path, "fonts/VL-Gothic-Regular.ttf"))
         FT_New_Face(library, font_path, 0, &face);

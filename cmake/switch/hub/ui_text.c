@@ -8,6 +8,7 @@
 
 #include <ctype.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 typedef struct { const char *en, *zh; } UiPair;
@@ -212,7 +213,7 @@ static const UiPair ui_pairs[] = {
     {"Network unavailable.", "网络不可用。"},
     {"Fetching available releases", "正在获取可用版本"},
     {"No valid overlay releases were found.", "没有找到可用的补丁版本。"},
-    {"Enable Online access or wait for the other download.", "请开启在线访问，或等待其他下载完成。"},
+    {"Enable Online access or wait for the other download.", "请开启在线下载，或等待其他下载完成。"},
     {"Could not start the overlay worker.", "无法启动补丁任务。"},
     {"Overlay updated; library refresh failed.", "补丁已更新，但游戏库刷新失败。"},
     {"Overlay removed.", "补丁已移除。"},
@@ -229,7 +230,7 @@ static const UiPair ui_pairs[] = {
     {"No overlay catalog for this game", "这个游戏没有可用的补丁目录"},
     {"Could not match the installed game files to a supported title.", "已安装的游戏文件与支持的作品不匹配。"},
     {"Browse online releases", "浏览在线版本"},
-    {"Enable online access", "开启在线访问"},
+    {"Enable online access", "开启在线下载"},
     {"Local install and removal do not require internet", "本地安装和移除不需要联网"},
     {"Remove", "移除"},
     {"Install an overlay from %s", "从{1}安装补丁"},
@@ -256,7 +257,7 @@ static const UiPair ui_pairs[] = {
     {"Installed, but the SD library could not be refreshed", "已安装，但游戏库未能刷新"},
     {"Paused; partial files kept", "已暂停，已下载部分已保留"},
     {"Another online operation is running", "另一个在线操作正在进行"},
-    {"Online access or SD install recovery is unavailable", "在线访问或安装恢复不可用"},
+    {"Online access or SD install recovery is unavailable", "在线下载或安装恢复不可用"},
     {"Could not start the online worker", "无法启动在线任务"},
     {"Online Download terms", "在线下载条款"},
     {"DISCLAIMER & TERMS OF USE", "免责声明与使用条款"},
@@ -265,18 +266,18 @@ static const UiPair ui_pairs[] = {
     {"Decline", "拒绝"},
     {"Open in browser", "在浏览器中打开"},
     {"Browser unavailable. Use another device.", "无法打开浏览器，请使用其他设备查看。"},
-    {"Could not save Online Install consent", "无法保存在线安装同意记录"},
-    {"Online access", "在线访问"},
-    {"Stop Online Install", "停止在线安装"},
-    {"Online Install is off", "在线安装未开启"},
+    {"Could not save Online Install consent", "无法保存在线下载的同意记录"},
+    {"Online access", "在线下载"},
+    {"Stop Online Install", "停止在线下载"},
+    {"Online Install is off", "在线下载未开启"},
     {"Disabling pauses active work. Local games remain available.", "关闭后会暂停进行中的任务，本地游戏仍可使用。"},
-    {"Online access is optional. Accept the terms to use the catalog.", "在线访问是可选功能，同意条款后即可使用游戏目录。"},
+    {"Online access is optional. Accept the terms to use the catalog.", "在线下载是可选功能，同意条款后即可使用游戏目录。"},
     {"Disable", "关闭"},
     {"Read terms", "阅读条款"},
-    {"Could not disable Online Install on SD", "无法关闭在线安装"},
+    {"Could not disable Online Install on SD", "无法关闭在线下载"},
     {"Online catalog", "在线游戏目录"},
     {"ALICEHUB CDN", "AliceHub CDN"},
-    {"Online installs are unavailable. Local games can still be used.", "在线安装不可用，本地游戏仍可使用。"},
+    {"Online installs are unavailable. Local games can still be used.", "在线下载不可用，本地游戏仍可使用。"},
     {"Tasks", "任务"},
     {"Read and accept the terms before contacting the CDN.", "连接 CDN 前请先阅读并同意条款。"},
     {"Press Y to change the search.", "按 Tab 修改搜索。"},
@@ -382,11 +383,11 @@ static const UiPair ui_pairs[] = {
     {"Merges into this game's saves; backs up first", "合并到本游戏存档，会先自动备份"},
     {"Built-in full unlock", "内置全解锁"},
     {"Save editor > Install full unlock", "存档编辑器 > 安装全解锁"},
-    {"Built-in CG unlock", "内置CG解锁"},
-    {"In game: F1 > Live modifiers > Unlock All CG", "游戏中按 F1 > Live modifiers > Unlock All CG"},
-    {"In game: F1 > Unlock all CG & replays", "游戏中按 F1 > Unlock all CG & replays"},
-    {"Show all CG & replays: On", "显示全部CG和回想：开"},
-    {"Show all CG & replays: Off", "显示全部CG和回想：关"},
+    {"Built-in CG unlock", "内置 CG 解锁"},
+    {"In game: F1 > Live modifiers > Unlock All CG", "游戏中按 F1 > 实时修改 > 解锁全部 CG…"},
+    {"In game: F1 > Unlock all CG & replays", "游戏中按 F1 > 解锁全部 CG 和回想"},
+    {"Show all CG & replays: On", "显示全部 CG 和回想：开"},
+    {"Show all CG & replays: Off", "显示全部 CG 和回想：关"},
     {"Gallery shows everything; your saves are untouched", "鉴赏模式全部可看；不改动你的存档，可随时关闭"},
     {"Select to unlock the whole gallery (undo any time)", "选中即可解锁整个鉴赏模式（随时可关闭）"},
     {"Could not change the gallery setting", "无法更改鉴赏设置"},
@@ -395,8 +396,8 @@ static const UiPair ui_pairs[] = {
     {"Search for the game's full-CG save manually.", "请手动搜索该游戏的全CG存档。"},
     {"Could not create the import folder", "无法创建导入文件夹"},
     {"Import folder", "导入文件夹"},
-    {"Start the game, press F1, open Live modifiers and choose Unlock All CG.", "启动游戏后按 F1，进入 Live modifiers，选择 Unlock All CG。"},
-    {"Load any save, press F1, choose Unlock all CG & replays, then save the game once.", "进入游戏（读任意存档）后按 F1，选择 Unlock all CG & replays，然后再存一次档。"},
+    {"Start the game, press F1, open Live modifiers and choose Unlock All CG.", "启动游戏后按 F1，进入「实时修改」，选择「解锁全部 CG」开头的那一项。"},
+    {"Load any save, press F1, choose Unlock all CG & replays, then save the game once.", "进入游戏（读任意存档）后按 F1，选择「解锁全部 CG 和回想」，然后再存一次档。"},
     {"Choose an installed game", "选择已安装的游戏"},
     {"No installed games", "没有已安装的游戏"},
     {"Add a game to its engine's games folder on the SD card.", "请将游戏放入对应引擎的 games 文件夹。"},
@@ -424,7 +425,7 @@ static const UiPair ui_pairs[] = {
     {"Help & about", "帮助与关于"},
     {"Window, library order and game folders", "语言、字体、窗口、游戏库排序和游戏文件夹"},
     {"Add games from disk and set up controllers", "从磁盘导入游戏，设置手柄"},
-    {"Catalog, downloads, access and updates", "游戏目录、下载、在线访问和更新"},
+    {"Catalog, downloads, access and updates", "游戏目录、下载任务、在线下载开关和更新"},
     {"Saves, backups and disk usage", "存档、备份和磁盘占用"},
     {"Manual, logs, licenses and links", "说明书、日志、许可证和链接"},
     {"Window mode", "窗口模式"},
@@ -478,6 +479,156 @@ static const UiPair ui_pairs[] = {
     {"Off", "关"},
     {"Run", "运行"},
     {"Reset", "重置"},
+    /* Patterns and labels added by the localisation review. */
+    {"GLOBAL  /  ALICEHUB", "全局  /  AliceHub"},
+    {"Page %zu / %zu", "第 {1} / {2} 页"},
+    {"Bundled license texts · Page %zu / %zu", "随附的许可证文本 · 第 {1} / {2} 页"},
+    {"Reading storage…", "正在读取存储信息…"},
+    {"Copy complete", "复制完成"},
+    {"Copy failed", "复制失败"},
+    {"Delete complete", "删除完成"},
+    {"Delete failed", "删除失败"},
+    {"%.105s · %.1f MiB/s", "{1} · {2} MiB/s"},
+    {"%u%% %s", "{1}% {2}"},
+    {"Download", "下载"},
+    {"Manifest", "清单"},
+    {"%s: HTTP %ld", "{1}：HTTP {2}"},
+    {"SHA-256 mismatch: %.128s", "SHA-256 校验不一致：{1}"},
+    {"Invalid manifest or file exceeds FAT32 limit", "清单无效，或文件超过 FAT32 大小限制"},
+    {"No supported engine or install path in this manifest", "清单里没有支持的引擎或安装路径"},
+    {"Could not read verified payload", "无法读取已校验的文件"},
+    {"Could not stage and verify game file", "无法暂存并校验游戏文件"},
+    {"Could not open archive", "无法打开压缩包"},
+    {"Archive is unsupported, unsafe or too large for the SD card", "压缩包不受支持、不安全或超出剩余空间"},
+    {"Install target changed or contains a different game; reopen the catalog entry", "安装位置已变化或其中是另一个游戏，请重新打开该游戏的目录页"},
+    {"Could not begin the install transaction", "无法开始安装"},
+    {"Install target changed during staging", "暂存期间安装位置发生了变化"},
+    {"Could not prepare download cache", "无法准备下载缓存"},
+    {"Invalid manifest entry order", "清单条目顺序无效"},
+    {"Staged game failed the engine startup check", "暂存的游戏没有通过引擎启动检查"},
+    {"Could not commit the game transaction", "无法完成游戏安装"},
+    {"SD rollback incomplete; restart the Hub to recover", "回滚未完成，请重启 AliceHub 恢复"},
+    {"Could not convert %.115s to PC format.", "无法把 {1} 转换为 PC 格式。"},
+    {"Save publication is pending recovery in %.110s.", "{1} 中的存档写入待恢复。"},
+    {"Not enough memory for save transfer.", "内存不足，无法传输存档。"},
+    {"Cancelled.", "已取消。"},
+    {"No readable System 4 launcher or script", "找不到可读取的 System 4 启动文件或脚本"},
+    {"No readable scenario ALD or xsystem35.gr", "找不到可读取的剧本 ALD 或 xsystem35.gr"},
+    {"Missing or invalid System 3 scenario disk (ADISK.DAT, GDISK.DAT, or AGAME.DAT)", "缺少 System 3 剧本盘，或文件无效（ADISK.DAT、GDISK.DAT 或 AGAME.DAT）"},
+    {"Failed to resolve AliceHub data directory", "无法确定 AliceHub 数据文件夹"},
+    {"Data directory path is too long", "数据文件夹路径太长"},
+    {"Out of memory preparing engine environment", "内存不足，无法准备引擎环境"},
+    {"Out of memory preparing engine command line", "内存不足，无法准备引擎命令行"},
+    /* Rance 10 save editor */
+    {"Global save", "全局存档"},
+    {"Account-wide progress", "跨周目的全局进度"},
+    {"Install full unlock", "安装全解锁"},
+    {"Gallery and global progress", "鉴赏和全局进度"},
+    {"Restore pre-unlock saves", "恢复解锁前的存档"},
+    {"Undo full unlock", "撤销全解锁"},
+    {"Progress save", "进度存档"},
+    {"Offline editing is available for Rance 10.", "离线编辑目前只支持兰斯10。"},
+    {"Could not read the SD save folder.", "无法读取存档文件夹。"},
+    {"No progress saves found", "没有找到进度存档"},
+    {"The save path is too long.", "存档路径太长。"},
+    {"Apply multiple changes", "一次修改多项数值"},
+    {"Restore previous save", "恢复之前的存档"},
+    {"Undo offline edits", "撤销离线修改"},
+    {"Not set", "未设置"},
+    {"%s  (unsaved)", "{1}  （未保存）"},
+    {"Select a value to edit it", "选择一项即可修改"},
+    {"No readable global save data; install full unlock first.", "没有可读取的全局存档，请先安装全解锁。"},
+    {"Could not read this save.", "无法读取这个存档。"},
+    {"Enter 0 or 1", "输入 0 或 1"},
+    {"Enter a nonnegative number", "输入不小于 0 的数"},
+    {"Enter a whole number", "输入整数"},
+    {"Enter a number in the allowed range.", "请输入允许范围内的数值。"},
+    {"Could not queue this change.", "无法记录这项修改。"},
+    {"Save or discard your manual changes before using a preset.", "使用预设前，请先保存或放弃手动修改。"},
+    {"Save presets", "存档预设"},
+    {"Select a preset to confirm before overwriting your save.", "选择一个预设，覆盖存档前会再确认一次。"},
+    {"Could not prepare this preset for the selected save.", "无法为所选存档准备这个预设。"},
+    {"Gallery and global progress will be replaced. Existing files are backed up.", "鉴赏和全局进度会被替换，现有文件会先备份。"},
+    {"\"%s\" will bulk-overwrite this save. A pre-edit backup is created first.", "「{1}」会批量覆盖这个存档，修改前会先创建备份。"},
+    {"Bulk card/character or completion edits will overwrite this save. A backup is created first.", "批量修改卡片／角色或完成度会覆盖这个存档，会先创建备份。"},
+    {"This replaces the current data with the backup.", "将用备份替换当前数据。"},
+    {"Installing full unlock", "正在安装全解锁"},
+    {"Restoring pre-unlock saves", "正在恢复解锁前的存档"},
+    {"Full unlock installed", "全解锁已安装"},
+    {"Install incomplete; retry or restore the unlock backup", "安装未完成，请重试或恢复解锁前的备份"},
+    {"Pre-unlock saves restored", "已恢复解锁前的存档"},
+    {"Restore incomplete; check SD card and retry", "恢复未完成，请检查磁盘后重试"},
+    {"Some changes could not be saved; use Restore to undo", "部分修改未能保存，可用「恢复之前的存档」撤销"},
+    {"Max Resources & Stats", "资源与能力全满"},
+    {"100% Treasure Drop", "宝物 100% 掉落"},
+    {"All Cards x99 & 5★", "全部卡片 x99 并升到 5★"},
+    {"Max Armies & 0 Casualties", "兵力全满且零伤亡"},
+    {"Max CP, Medals & Bonuses", "CP、勋章和加成全满"},
+    {"Current turn", "当前回合"},
+    {"Chapter", "章节"},
+    {"Difficulty", "难度"},
+    {"Battle count", "战斗次数"},
+    {"Food tickets", "食券"},
+    {"Medals", "勋章"},
+    {"Friend points", "友情点数"},
+    {"Total EXP", "总经验值"},
+    {"Party rank", "队伍等级"},
+    {"Item star bonus", "道具星级加成"},
+    {"Rare pity count", "稀有保底计数"},
+    {"Zippo count", "Zippo 数量"},
+    {"Party HP", "队伍 HP"},
+    {"Max party HP", "队伍最大 HP"},
+    {"Deploy slots", "出战人数"},
+    {"Lock party stats", "锁定队伍能力"},
+    {"Party attack", "队伍攻击力"},
+    {"Physical attack bonus %", "物理攻击加成 %"},
+    {"Magic attack bonus %", "魔法攻击加成 %"},
+    {"Physical defence bonus %", "物理防御加成 %"},
+    {"Magic defence bonus %", "魔法防御加成 %"},
+    {"Critical hit bonus %", "暴击加成 %"},
+    {"Multi-hit bonus %", "连击加成 %"},
+    {"EXP bonus %", "经验值加成 %"},
+    {"Treasure bonus %", "宝物加成 %"},
+    {"Human population", "人类人口"},
+    {"Human casualties", "人类死亡数"},
+    {"Curse turns", "诅咒回合数"},
+    {"Rare luck", "稀有运"},
+    {"Sea fleet strength", "海上舰队兵力"},
+    {"Leazas allied strength", "利萨斯友军兵力"},
+    {"Helman allied strength", "赫尔曼友军兵力"},
+    {"Zeth allied strength", "泽斯友军兵力"},
+    {"Free Cities allied strength", "自由都市友军兵力"},
+    {"Leazas enemy strength", "利萨斯敌军兵力"},
+    {"Helman enemy strength", "赫尔曼敌军兵力"},
+    {"Zeth enemy strength", "泽斯敌军兵力"},
+    {"Free Cities enemy strength", "自由都市敌军兵力"},
+    {"Set every card stack", "所有卡片张数"},
+    {"Minimum card attack", "卡片攻击力下限"},
+    {"Minimum card HP", "卡片 HP 下限"},
+    {"Minimum character stars", "角色星级下限"},
+    {"Set every character's EXP", "所有角色经验值"},
+    {"Clear CP", "通关 CP"},
+    {"Part 2 max CP", "第二部 CP 上限"},
+    {"Auto battle medals", "自动战斗勋章"},
+    {"Achievement points", "成就点数"},
+    {"Total clears", "总通关次数"},
+    {"Rank A clears", "A 评价通关次数"},
+    {"Rank B clears", "B 评价通关次数"},
+    {"Rank C clears", "C 评价通关次数"},
+    {"Best score", "最高分"},
+    {"Demon lord minimum turn", "魔王线最短回合"},
+    {"Part 2 minimum turn", "第二部最短回合"},
+    {"Part 2 cleared", "第二部已通关"},
+    {"Monsterpedia unlocked", "怪物图鉴已解锁"},
+    {"All trophies complete", "全部奖杯已达成"},
+    {"All cards collected", "全部卡片已收集"},
+    {"Global play count", "总游玩次数"},
+    {"Global item star rank", "全局道具星级"},
+    {"Set all character ranks", "所有角色等级"},
+    {"Set all carry-over card counts", "所有继承卡片张数"},
+    {"Leader attack ratio", "主角攻击倍率"},
+    {"Trophy EXP bonus %", "奖杯经验值加成 %"},
+    {"Trophy stat cap %", "奖杯能力上限 %"},
 };
 
 enum { MAX_CAPS = 4, RING = 8, OUT_SIZE = 1024 };
@@ -600,9 +751,37 @@ static bool match(const char *pat, const char *s, const char **caps, size_t *len
 static const char *exact(const char *text)
 {
     for (size_t i = 0; i < sizeof(ui_pairs) / sizeof(*ui_pairs); ++i)
-        if (!strchr(ui_pairs[i].en, '%') && !strcmp(ui_pairs[i].en, text))
+        if (!strcmp(ui_pairs[i].en, text))
             return ui_pairs[i].zh;
     return NULL;
+}
+
+/* Developer aid: ALICEHUB_UI_MISSING_LOG=<file> records each label drawn
+ * without a translation, once. */
+static void log_missing(const char *text)
+{
+    static FILE *log;
+    static int state;
+    if (state == 0) {
+        const char *path = getenv("ALICEHUB_UI_MISSING_LOG");
+        log = path && *path ? fopen(path, "a") : NULL;
+        state = log ? 1 : -1;
+    }
+    if (state < 0)
+        return;
+    enum { SEEN = 1024 };
+    static unsigned long seen[SEEN];
+    static size_t count;
+    unsigned long h = 5381;
+    for (const unsigned char *p = (const unsigned char *)text; *p; ++p)
+        h = h * 33 + *p;
+    for (size_t i = 0; i < count; ++i)
+        if (seen[i] == h)
+            return;
+    if (count < SEEN)
+        seen[count++] = h;
+    fprintf(log, "%s\n", text);
+    fflush(log);
 }
 
 const char *hub_ui_tr(const char *text)
@@ -647,6 +826,7 @@ const char *hub_ui_tr(const char *text)
         out[n] = '\0';
         return out;
     }
+    log_missing(text);
     return text;
 }
 #endif

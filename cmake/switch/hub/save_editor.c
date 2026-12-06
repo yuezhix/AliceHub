@@ -724,3 +724,165 @@ void hub_register_save_editor(HubApp *app)
     hub_register_action(app, HUB_DETAIL_ACTION, &action);
     hub_lifecycle_register(&lifecycle, on_lifecycle, NULL);
 }
+
+#ifdef ALICEHUB_DESKTOP_APP
+#include "desktop_core.h"
+
+bool desktop_editor_busy(void) { return editor.busy; }
+
+/* Finishes a worker that ended; returns its notice (or "") once, else NULL. */
+const char *desktop_editor_collect(void)
+{
+    if (!editor.busy || !atomic_load(&editor.done))
+        return NULL;
+    finish_worker();
+    return editor.notice ? editor.notice : "";
+}
+
+bool desktop_editor_open(HubApp *app, const HubGame *game)
+{
+    if (editor.busy)
+        return false;
+    free(editor.slots.paths);
+    editor.slots = (HubSaveSlots){0};
+    editor.supported = editor.scan_ok = editor.unlock_backup = false;
+    cJSON_Delete(editor.summary);
+    cJSON_Delete(editor.pending);
+    editor.summary = editor.pending = NULL;
+    char dir[HUB_PATH_SIZE], game_dir[HUB_PATH_SIZE];
+    if (!game || !hub_game_save_path(hub_root(), game, dir) || !hub_game_path(hub_root(), game, game_dir))
+        return false;
+    strcpy(editor.dir, dir);
+    strcpy(editor.game_dir, game_dir);
+    return start(app, SCAN);
+}
+
+cJSON *desktop_editor_state(void)
+{
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddBoolToObject(o, "busy", editor.busy);
+    if (editor.busy)
+        cJSON_AddStringToObject(o, "job", job_title(editor.job));
+    cJSON_AddBoolToObject(o, "supported", editor.supported);
+    cJSON_AddBoolToObject(o, "scanOk", editor.scan_ok);
+    cJSON_AddBoolToObject(o, "unlockBackup", editor.unlock_backup);
+    cJSON *slots = cJSON_AddArrayToObject(o, "slots");
+    for (size_t i = 0; i < editor.slots.count; ++i)
+        cJSON_AddItemToArray(slots, cJSON_CreateString(editor.slots.paths[i]));
+    cJSON_AddBoolToObject(o, "global", editor.global);
+    cJSON_AddBoolToObject(o, "loaded", editor.summary != NULL);
+    cJSON_AddBoolToObject(o, "editBackup", editor.edit_backup);
+    cJSON *list = cJSON_AddArrayToObject(o, "fields");
+    for (size_t i = 0; editor.summary && i < ARRAY_COUNT(fields); ++i) {
+        const Field *field = &fields[i];
+        if (!field_available(field))
+            continue;
+        cJSON *f = cJSON_CreateObject();
+        static const char *const types[] = {"int", "flag", "decimal", "bulk"};
+        cJSON_AddStringToObject(f, "key", field->key);
+        cJSON_AddStringToObject(f, "label", field->label);
+        cJSON_AddStringToObject(f, "type", types[field->type]);
+        cJSON_AddNumberToObject(f, "min", field->min);
+        cJSON_AddNumberToObject(f, "max", field->max);
+        cJSON_AddBoolToObject(f, "highRisk", field_is_high_risk(field));
+        const cJSON *value = field->type == BULK ? NULL : cJSON_GetObjectItemCaseSensitive(editor.summary, field->key);
+        if (cJSON_IsNumber(value))
+            cJSON_AddNumberToObject(f, "value", value->valuedouble);
+        cJSON_AddItemToArray(list, f);
+    }
+    cJSON *presets = cJSON_AddArrayToObject(o, "presets");
+    for (size_t i = 0; editor.summary && i < hub_save_preset_count(editor.global); ++i)
+        cJSON_AddItemToArray(presets, cJSON_CreateString(hub_save_preset_label(editor.global, i)));
+    return o;
+}
+
+/* slot < 0 opens the global save. */
+bool desktop_editor_select(HubApp *app, int slot)
+{
+    if (editor.busy || !editor.supported || !editor.scan_ok)
+        return false;
+    editor.global = slot < 0;
+    if (!editor.global && ((size_t)slot >= editor.slots.count ||
+                           !hub_save_join(editor.local, editor.dir, editor.slots.paths[slot])))
+        return false;
+    editor.edit_backup = false;
+    cJSON_Delete(editor.pending);
+    editor.pending = NULL;
+    return start(app, LOAD);
+}
+
+/* changes: {"key": number, ...}; values are checked against each field. */
+bool desktop_editor_apply(HubApp *app, const cJSON *changes, char error[160])
+{
+    if (editor.busy || !editor.summary) {
+        snprintf(error, 160, "Open a save first.");
+        return false;
+    }
+    cJSON *pending = cJSON_CreateObject();
+    const cJSON *change;
+    cJSON_ArrayForEach(change, changes) {
+        const Field *field = NULL;
+        for (size_t i = 0; i < ARRAY_COUNT(fields) && !field; ++i)
+            if (change->string && !strcmp(fields[i].key, change->string) && field_available(&fields[i]))
+                field = &fields[i];
+        double number = cJSON_IsNumber(change) ? change->valuedouble : NAN;
+        if (!field || !isfinite(number) || number < field->min || number > field->max ||
+            (field->type != DECIMAL && number != floor(number))) {
+            snprintf(error, 160, "Invalid value for %s.", field ? field->label : "a field");
+            cJSON_Delete(pending);
+            return false;
+        }
+        cJSON_AddNumberToObject(pending, field->key, number);
+    }
+    if (!pending->child) {
+        cJSON_Delete(pending);
+        snprintf(error, 160, "Nothing to save.");
+        return false;
+    }
+    cJSON_Delete(editor.pending);
+    editor.pending = pending;
+    if (!start(app, APPLY)) {
+        cJSON_Delete(editor.pending);
+        editor.pending = NULL;
+        snprintf(error, 160, "Could not start the save worker.");
+        return false;
+    }
+    return true;
+}
+
+bool desktop_editor_apply_preset(HubApp *app, size_t index, char error[160])
+{
+    if (editor.busy || !editor.summary || index >= hub_save_preset_count(editor.global)) {
+        snprintf(error, 160, "Open a save first.");
+        return false;
+    }
+    cJSON *changes = hub_save_preset_changes(editor.global, index, editor.summary);
+    if (!changes) {
+        snprintf(error, 160, "Could not prepare this preset for the selected save.");
+        return false;
+    }
+    cJSON_Delete(editor.pending);
+    editor.pending = changes;
+    if (!start(app, APPLY)) {
+        cJSON_Delete(editor.pending);
+        editor.pending = NULL;
+        snprintf(error, 160, "Could not start the save worker.");
+        return false;
+    }
+    return true;
+}
+
+/* job: install-unlock, restore-unlock, restore-edit */
+bool desktop_editor_job(HubApp *app, const char *job)
+{
+    if (editor.busy || !editor.supported)
+        return false;
+    if (!strcmp(job, "install-unlock"))
+        return start(app, INSTALL);
+    if (!strcmp(job, "restore-unlock") && editor.unlock_backup)
+        return start(app, RESTORE_UNLOCK);
+    if (!strcmp(job, "restore-edit") && editor.edit_backup)
+        return start(app, RESTORE_EDIT);
+    return false;
+}
+#endif

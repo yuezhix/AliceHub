@@ -816,3 +816,115 @@ void hub_register_online(HubApp *app)
     hub_lifecycle_register(&lifecycle, on_lifecycle, NULL);
     atexit(finish);
 }
+
+#ifdef ALICEHUB_DESKTOP_APP
+/* The WebView desktop front end (cmake/desktop) drives the same jobs and
+ * state as the screens above through these calls. */
+#include "desktop_core.h"
+
+size_t desktop_online_count(void) { return COUNT(online_games); }
+
+bool desktop_online_game(size_t i, DesktopOnlineGame *out)
+{
+    if (i >= COUNT(online_games))
+        return false;
+    const OnlineGame *game = &online_games[i];
+    static const char *const langs[] = {"ja", "zh", "zh-jp", "en"};
+    *out = (DesktopOnlineGame){game->id, game->title, game->title_zh, game->title_ja,
+                               langs[game_lang(game)],
+                               listed(lang_cn_patch, COUNT(lang_cn_patch), game->id)};
+    return true;
+}
+
+static const OnlineGame *find_game(const char *id)
+{
+    for (size_t i = 0; id && i < COUNT(online_games); ++i)
+        if (!strcmp(online_games[i].id, id))
+            return &online_games[i];
+    return NULL;
+}
+
+bool desktop_online_consent(void) { return consent; }
+bool desktop_online_recovery_ok(void) { return recovery_ok; }
+
+bool desktop_online_set_consent(bool enabled)
+{
+    if (!save_consent(enabled))
+        return false;
+    if (!enabled)
+        pause_work();
+    consent = enabled;
+    return true;
+}
+
+void desktop_online_collect(HubApp *app) { collect(app); }
+
+bool desktop_online_inspect(HubApp *app, const char *id)
+{
+    const OnlineGame *game = find_game(id);
+    collect(app);
+    if (!game)
+        return false;
+    if (preview.game == game && (!preview.ready || preview.okay) && !(job.live && job.kind == INSPECT && job.game != game))
+        return true; /* already fetched or being fetched */
+    if (!start(app, INSPECT, game, NULL))
+        return false;
+    memset(&preview, 0, sizeof(preview));
+    preview.game = game;
+    return true;
+}
+
+bool desktop_online_preview(HubApp *app, const char *id, DesktopOnlinePreview *out)
+{
+    collect(app);
+    memset(out, 0, sizeof(*out));
+    if (!preview.game || !id || strcmp(preview.game->id, id))
+        return false;
+    out->ready = preview.ready;
+    out->okay = preview.okay;
+    out->plan = preview.plan;
+    snprintf(out->error, sizeof(out->error), "%s", preview.error);
+    return true;
+}
+
+bool desktop_online_install(HubApp *app, const char *id)
+{
+    collect(app);
+    if (!preview.game || !id || strcmp(preview.game->id, id) || !preview.ready || !preview.okay ||
+        preview.plan.conflict)
+        return false;
+    return start(app, INSTALL, preview.game, &preview.plan);
+}
+
+void desktop_online_task(HubApp *app, DesktopOnlineTask *out)
+{
+    collect(app);
+    static const char *const states[] = {"idle", "active", "paused", "failed", "completed", "canceled"};
+    *out = (DesktopOnlineTask){task.game ? task.game->id : "", states[task.state], task.clearing,
+                               consent && recovery_ok};
+}
+
+/* action: pause, cancel, retry, clear, dismiss (the Tasks screen's buttons). */
+bool desktop_online_task_action(HubApp *app, const char *action)
+{
+    collect(app);
+    if (!strcmp(action, "pause") && task.state == ACTIVE && !task.clearing) {
+        pause_work();
+        return true;
+    }
+    if (!strcmp(action, "cancel") && task.state == ACTIVE && !task.clearing) {
+        atomic_store(&job.stop, CANCEL);
+        return true;
+    }
+    if (!strcmp(action, "retry") && (task.state == PAUSED || task.state == FAILED))
+        return start(app, INSTALL, task.game, &task.plan);
+    if (!strcmp(action, "clear") && (task.state == PAUSED || task.state == FAILED))
+        return start(app, CLEAR, task.game, NULL);
+    if (!strcmp(action, "dismiss") && task.state != ACTIVE) {
+        hub_progress_remove(TASK_ID);
+        task.state = IDLE;
+        return true;
+    }
+    return false;
+}
+#endif

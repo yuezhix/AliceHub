@@ -274,3 +274,38 @@ void hub_register_instances(HubApp *app)
     hub_register_action(app, HUB_DETAIL_ACTION, &delete_action);
     hub_lifecycle_register(&lifecycle, on_lifecycle, NULL);
 }
+
+#ifdef ALICEHUB_DESKTOP_APP
+#include "desktop_core.h"
+
+bool desktop_instance_suggest(const HubGame *game, char name[HUB_NAME_SIZE])
+{
+    return hub_instance_suggest(hub_root(), game, name);
+}
+
+/* kind: 0 copy (name), 1 delete keeping saves, 2 delete with saves. */
+bool desktop_instance_start(HubApp *app, const HubGame *game, int kind, const char *name)
+{
+    if (kind < 0 || kind > 2 || (kind == 0 && (!name || !*name)))
+        return false;
+    return start_worker(app, game, (OperationKind)kind, name);
+}
+
+bool desktop_instance_collect(HubApp *app, DesktopInstanceResult *out)
+{
+    if (!operation.running)
+        return false;
+    HubProgress progress = operation_progress();
+    if (progress.state == HUB_PROGRESS_ACTIVE)
+        return false;
+    stop_worker();
+    out->ok = operation.result == HUB_INSTANCE_OK;
+    out->copy = operation.kind == COPY;
+    out->game = operation.game;
+    snprintf(out->name, sizeof(out->name), "%s", operation.name);
+    snprintf(out->detail, sizeof(out->detail), "%s", result_message(operation.result, operation.kind));
+    if (!hub_refresh_library(app))
+        snprintf(out->detail, sizeof(out->detail), "Could not refresh the library.");
+    return true;
+}
+#endif

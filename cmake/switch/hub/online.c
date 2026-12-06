@@ -18,7 +18,7 @@
 #define TASK_ID "online.install"
 #define COUNT(array) (sizeof(array) / sizeof(*(array)))
 
-typedef struct { const char *id, *title, *title_zh; } OnlineGame;
+typedef struct { const char *id, *title, *title_zh, *title_ja; } OnlineGame;
 #include "online_catalog.inc"
 
 static const char *game_title(const OnlineGame *game)
@@ -410,7 +410,11 @@ static CatalogView view_catalog(void)
     CatalogView view = {0};
     for (size_t i = 0; i < COUNT(online_games); ++i)
         if (contains(online_games[i].title, query) || contains(game_title(&online_games[i]), query) ||
-            contains(online_games[i].id, query))
+            contains(online_games[i].id, query)
+#ifdef ALICEHUB_DESKTOP_UI
+            || contains(online_games[i].title_zh, query) || contains(online_games[i].title_ja, query)
+#endif
+            )
             view.games[view.count++] = &online_games[i];
     return view;
 }
@@ -435,7 +439,11 @@ static void catalog_draw(HubApp *app, size_t *focus, const HubGame *unused)
 {
     (void)unused;
     collect(app);
+#ifdef ALICEHUB_DESKTOP_UI
+    hub_heading(app, "Online catalog", "ALICEHUB CDN");
+#else
     hub_heading(app, "Online catalog", *query && consent ? query : "ALICEHUB CDN");
+#endif
     if (!recovery_ok) {
         hub_empty(app, "SD recovery needed", "Online installs are unavailable. Local games can still be used.");
         hub_hints(app, NULL, "Back", "Tasks");
@@ -446,11 +454,21 @@ static void catalog_draw(HubApp *app, size_t *focus, const HubGame *unused)
         CatalogView view = view_catalog();
         if (*focus >= view.count)
             *focus = 0;
+#ifdef ALICEHUB_DESKTOP_UI
+        hub_search_box(app, 736, 160, 480, 48, query, sizeof(query),
+                       "Search by name (Chinese, English or Japanese)");
+        if (view.count)
+            hub_list_art(app, view.count, *focus, catalog_item, catalog_artwork, &view);
+        else
+            hub_empty(app, "No matching games", "Try another name, or press Esc to clear the search.");
+        hub_hints_extra(app, view.count ? "Details" : NULL, "Back", "Tasks", NULL, view.count > 5);
+#else
         if (view.count)
             hub_list_art(app, view.count, *focus, catalog_item, catalog_artwork, &view);
         else
             hub_empty(app, "No matching games", "Press Y to change the search.");
         hub_hints_extra(app, view.count ? "Details" : NULL, "Back", "Tasks", "Search", view.count > 5);
+#endif
     }
 }
 

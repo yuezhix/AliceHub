@@ -58,6 +58,8 @@ enum {
 };
 void hub_draw_panel(HubApp *, int x, int y, int w, int h, int radius, unsigned color);
 void hub_draw_label(HubApp *, int x, int baseline, int right, int size, unsigned color, const char *text);
+/* Always-active text field; typing filters live. Desktop only. */
+void hub_search_box(HubApp *, int x, int y, int w, int h, char *buf, size_t cap, const char *placeholder);
 enum { HUB_UI_LANG_EN = 0, HUB_UI_LANG_ZH = 2 };
 int hub_ui_language(void);
 void hub_ui_language_load(void);

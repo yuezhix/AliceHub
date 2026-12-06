@@ -63,7 +63,9 @@ typedef enum {
     HIT_SETTINGS_ITEM,
     HIT_MENU_ITEM,
     HIT_MENU_BACKDROP,
-    HIT_SCROLLBAR
+    HIT_SCROLLBAR,
+    HIT_SEARCH_BOX,
+    HIT_SEARCH_CLEAR
 } HitKind;
 
 typedef struct {
@@ -141,6 +143,12 @@ struct HubApp {
     HubGame menu_game;
     bool scroll_drag;
     int scroll_track_y, scroll_track_h;
+    /* Inline search field registered by the screen drawn last. */
+    char *live_buf;
+    size_t live_cap;
+    SDL_Rect live_rect;
+    char live_comp[128];
+    unsigned live_tick;
 #endif
 };
 
@@ -322,6 +330,97 @@ bool hub_mouse_over(const HubApp *app, int x, int y, int w, int h)
 }
 
 void hub_toggle_fullscreen(HubApp *app) { toggle_fullscreen(app); }
+
+void hub_search_box(HubApp *app, int x, int y, int w, int h, char *buf, size_t cap, const char *placeholder)
+{
+    Picker *p = &app->picker;
+    bool filled = *buf || app->live_comp[0];
+    bool hot = hub_mouse_over(app, x, y, w, h);
+    picker_panel(p, x, y, w, h, h / 2, filled || hot ? PRIMARY : OUTLINE);
+    picker_panel(p, x + 2, y + 2, w - 4, h - 4, h / 2 - 2, SURFACE);
+    /* Magnifier glyph drawn from panels: ring plus handle. */
+    int cx = x + 22, cy = y + h / 2 - 3;
+    picker_panel(p, cx - 9, cy - 9, 18, 18, 9, MUTED);
+    picker_panel(p, cx - 6, cy - 6, 12, 12, 6, SURFACE);
+    for (int i = 0; i < 6; ++i)
+        picker_panel(p, cx + 5 + i, cy + 5 + i, 3, 3, 1, MUTED);
+    int text_x = x + 44, right = x + w - (*buf ? 46 : 18);
+    int baseline = y + h / 2 + 8;
+    if (!filled) {
+        picker_label(p, text_x, baseline, right, 19, MUTED, placeholder);
+    } else {
+        char display[512];
+        const char *cursor = (app->live_tick++ / 30) & 1 ? " " : "|";
+        if (app->live_comp[0])
+            snprintf(display, sizeof(display), "%s[%s]%s", buf, app->live_comp, cursor);
+        else
+            snprintf(display, sizeof(display), "%s%s", buf, cursor);
+        picker_label(p, text_x, baseline, right, 20, INK, display);
+    }
+    add_hit_tip(app, x, y, w, h, HIT_SEARCH_BOX, 0, HUB_CONFIRM, NULL, NULL);
+    if (*buf) {
+        int bx = x + w - 40, by = y + (h - 32) / 2;
+        bool over = hub_mouse_over(app, bx, by, 32, 32);
+        picker_panel(p, bx, by, 32, 32, 16, over ? SURFACE_VARIANT : CHIP);
+        picker_label(p, bx + 10, by + 23, bx + 30, 18, INK, "x");
+        add_hit_tip(app, bx, by, 32, 32, HIT_SEARCH_CLEAR, 0, HUB_CONFIRM, "Clear search", NULL);
+    }
+    app->live_buf = buf;
+    app->live_cap = cap;
+    app->live_rect = (SDL_Rect){x, y, w, h};
+}
+
+static void live_changed(HubApp *app)
+{
+    app->dirty = true;
+    app->live_tick = 0;
+    if (app->depth)
+        app->stack[app->depth - 1].focus = 0;
+}
+
+static bool live_append(HubApp *app, const char *text);
+static void live_backspace(char *buf);
+
+/* Keys for the inline search field; false lets the normal bindings run. */
+static bool live_key(HubApp *app, SDL_Keycode sym, SDL_Keymod mod)
+{
+    if (!app->live_buf || *app->dialog_title || app->menu_open)
+        return false;
+    if (app->live_comp[0])
+        return true;
+    bool ctrl = (mod & KMOD_CTRL) != 0, alt = (mod & KMOD_ALT) != 0;
+    char *buf = app->live_buf;
+    if (ctrl && sym == SDLK_v) {
+        char *clip = SDL_GetClipboardText();
+        if (clip) {
+            for (char *c = clip; *c; ++c)
+                if (*c == '\r' || *c == '\n' || *c == '\t')
+                    *c = ' ';
+            live_append(app, clip);
+            SDL_free(clip);
+        }
+        return true;
+    }
+    if (ctrl && (sym == SDLK_u || (sym == SDLK_BACKSPACE && *buf))) {
+        *buf = '\0';
+        live_changed(app);
+        return true;
+    }
+    if (ctrl || alt)
+        return false;
+    if (sym == SDLK_BACKSPACE || sym == SDLK_ESCAPE) {
+        if (!*buf)
+            return false;
+        if (sym == SDLK_ESCAPE)
+            *buf = '\0';
+        else
+            live_backspace(buf);
+        live_changed(app);
+        return true;
+    }
+    /* Printable keys arrive as SDL_TEXTINPUT. */
+    return sym >= SDLK_SPACE && sym <= SDLK_z;
+}
 void hub_draw_panel(HubApp *app, int x, int y, int w, int h, int radius, unsigned color)
 {
     picker_panel(&app->picker, x, y, w, h, radius, color);
@@ -1007,6 +1106,7 @@ static void draw_frame_contents(HubApp *app)
 #endif
 #ifdef ALICEHUB_DESKTOP_UI
     app->scroll_rows = app->scroll_visible = 0;
+    app->live_buf = NULL;
 #endif
     Picker *p = &app->picker;
     picker_begin(p, false);
@@ -1059,10 +1159,28 @@ static void draw_frame_contents(HubApp *app)
 #endif
 }
 
+#ifdef ALICEHUB_DESKTOP_UI
+static void sync_text_input(HubApp *app)
+{
+    bool want = app->live_buf && !*app->dialog_title && !app->menu_open;
+    if (want) {
+        SDL_SetTextInputRect(&app->live_rect);
+        if (!SDL_IsTextInputActive())
+            SDL_StartTextInput();
+    } else if (SDL_IsTextInputActive()) {
+        SDL_StopTextInput();
+        app->live_comp[0] = '\0';
+    }
+}
+#endif
+
 static void draw_frame(HubApp *app)
 {
     draw_frame_contents(app);
     picker_present(&app->picker);
+#ifdef ALICEHUB_DESKTOP_UI
+    sync_text_input(app);
+#endif
 }
 
 #ifdef ALICEHUB_LINUX
@@ -1127,6 +1245,18 @@ static void modal_backspace_utf8(char *buf)
         --len;
     buf[len] = '\0';
 }
+
+#ifdef ALICEHUB_DESKTOP_UI
+static bool live_append(HubApp *app, const char *text)
+{
+    if (!app->live_buf || !modal_append_utf8(app->live_buf, app->live_cap, text, false))
+        return false;
+    live_changed(app);
+    return true;
+}
+
+static void live_backspace(char *buf) { modal_backspace_utf8(buf); }
+#endif
 
 bool hub_app_text_prompt_modal(HubApp *app, const char *header, const char *guide,
                                const char *initial, bool numeric, char *out, size_t cap)
@@ -1518,6 +1648,15 @@ static void desktop_mouse_down(HubApp *app, const SDL_MouseButtonEvent *b)
         if (!top_is(app, "local-import") || twice)
             dispatch(app, HUB_CONFIRM);
         break;
+    case HIT_SEARCH_BOX:
+        app->dirty = true;
+        break;
+    case HIT_SEARCH_CLEAR:
+        if (app->live_buf) {
+            *app->live_buf = '\0';
+            live_changed(app);
+        }
+        break;
     case HIT_SCROLLBAR:
         app->scroll_track_y = hit->y;
         app->scroll_track_h = hit->h;
@@ -1640,7 +1779,8 @@ static void window_state_save(HubApp *app)
 
 /* Headless UI snapshot used by CI and local checks:
  * ALICEHUB_UI_SNAPSHOT=out.bmp [ALICEHUB_UI_SNAPSHOT_PAGE=0..3] [ALICEHUB_UI_SNAPSHOT_MOUSE=x,y]
- * [ALICEHUB_UI_SNAPSHOT_SCREEN=<screen id>, opened for the first library game] */
+ * [ALICEHUB_UI_SNAPSHOT_SCREEN=<screen id>, opened for the first library game]
+ * [ALICEHUB_UI_SNAPSHOT_TYPE=<text typed into the page's search field>] */
 static bool ui_snapshot(HubApp *app)
 {
     const char *out = getenv("ALICEHUB_UI_SNAPSHOT");
@@ -1657,6 +1797,9 @@ static bool ui_snapshot(HubApp *app)
     *app->dialog_title = 0;
     app->toast_frames = 0;
     draw_frame_contents(app);
+    const char *typed = getenv("ALICEHUB_UI_SNAPSHOT_TYPE");
+    if (typed && *typed && live_append(app, typed))
+        draw_frame_contents(app);
     const char *mouse = getenv("ALICEHUB_UI_SNAPSHOT_MOUSE");
     if (mouse && sscanf(mouse, "%d,%d", &app->mouse_x, &app->mouse_y) == 2) {
         app->mouse_inside = true;
@@ -1827,12 +1970,30 @@ int main(int argc, char **argv)
             case SDL_CONTROLLERDEVICEREMOVED:
                 close_controller_id(&app, ev.cdevice.which);
                 break;
+#ifdef ALICEHUB_DESKTOP_UI
+            case SDL_TEXTINPUT:
+                app.live_comp[0] = '\0';
+                if (app.live_buf && !*app.dialog_title && !app.menu_open)
+                    live_append(&app, ev.text.text);
+                app.dirty = true;
+                break;
+            case SDL_TEXTEDITING:
+                snprintf(app.live_comp, sizeof(app.live_comp), "%s", ev.edit.text);
+                app.dirty = true;
+                break;
+#endif
             case SDL_KEYDOWN: {
                 SDL_Keycode sym = ev.key.keysym.sym;
                 SDL_Keymod mod = (SDL_Keymod)ev.key.keysym.mod;
                 bool ctrl = (mod & KMOD_CTRL) != 0;
                 bool alt = (mod & KMOD_ALT) != 0;
                 bool rep = ev.key.repeat != 0;
+#ifdef ALICEHUB_DESKTOP_UI
+                if (live_key(&app, sym, mod)) {
+                    app.dirty = true;
+                    break;
+                }
+#endif
                 if ((sym == SDLK_F11 && !rep) || (alt && (sym == SDLK_RETURN || sym == SDLK_KP_ENTER) && !rep)) {
                     toggle_fullscreen(&app);
                 } else if (ctrl && sym == SDLK_q && !rep) {

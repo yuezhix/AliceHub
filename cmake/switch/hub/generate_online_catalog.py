@@ -37,6 +37,7 @@ def generate(root):
                 for element in ET.parse(path).getroot() if element.tag == "string"}
     strings = load(src / "res/values/strings.xml")
     strings_zh = load(src / "res/values-zh/strings.xml")
+    strings_ja = load(src / "res/values-ja/strings.xml")
     urls = dict(re.findall(r'const val (\w+) = "https://alicehub\.000\.moe/([a-z0-9_-]+)"',
                            installer))
     descriptors = {}
@@ -46,8 +47,10 @@ def generate(root):
         title = re.search(r"title = stringResolver\(R.string\.(\w+)\)", body)[1]
         url = re.search(r"onlineBaseCdnUrl = OnlineInstaller\.(\w+)", body)[1]
         english = strings[title].replace(r"\'", "'")
+        japanese = strings_ja.get(title, strings[title]).replace(r"\'", "'")
         descriptors[key] = (urls[url], english,
-                            zh_title(english, strings_zh.get(title, strings[title]).replace(r"\'", "'")))
+                            zh_title(english, strings_zh.get(title, strings[title]).replace(r"\'", "'")),
+                            japanese)
 
     order = catalog.split("private val BUILT_IN_SELECT_ORDER: List<String> = listOf(", 1)[1]
     order = re.findall(r"ID_\w+", order.split(")", 1)[0])
@@ -55,7 +58,8 @@ def generate(root):
     games = [descriptors[key] for key in order if key in descriptors]
     assert len({game[0] for game in games}) == len(games)
     quote = lambda s: json.dumps(s, ensure_ascii=False)
-    rows = [f"    {{{quote(slug)}, {quote(title)}, {quote(title_zh)}}}," for slug, title, title_zh in games]
+    rows = [f"    {{{quote(slug)}, {quote(title)}, {quote(title_zh)}, {quote(title_ja)}}},"
+            for slug, title, title_zh, title_ja in games]
     return "static const OnlineGame online_games[] = {\n" + "\n".join(rows) + "\n};\n"
 
 

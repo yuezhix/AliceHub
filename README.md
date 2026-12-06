@@ -31,6 +31,7 @@
 | **iOS / iPadOS** | iOS 15+ · `arm64` | `*.ipa`（未签名，需自签侧载） | [SideStore / AltStore](https://store.000.moe/#sidestore)：`https://store.000.moe/altstore/source.json` |
 | **Nintendo Switch** | Homebrew（建议应用模式） | `*.zip`（解压 4 个 NRO 至 `/switch/`） | [HBAS](https://store.000.moe/#hbas)：`https://store.000.moe/hbas`（[`repos.json`](https://store.000.moe/hbas/repos.json)） |
 | **Linux** | Ubuntu 22.04+ / Debian 12+ / Arch / Fedora / Steam Deck · `x86_64`（glibc 2.35+） | `*.AppImage`（便携单文件直接运行） | [GitHub Releases](https://github.com/TomorrowX6/AliceHub/releases/latest) / [store.000.moe](https://store.000.moe/#linux) |
+| **Windows** | Windows 10 1903+ / 11 · `x64` · OpenGL 3.1 | `*.zip`（解压后运行 `AliceHub.exe`，便携版） | [Actions → Build](https://github.com/TomorrowX6/AliceHub/actions/workflows/build.yml)（`AliceHub-windows-x64`） |
 
 - **F-Droid 源 SHA-256 指纹**：`48620D9F64F02B26196550D138B7014D24B3C22C2C2DC168F0838ACC454ACDFA`
 - **Switch HBAS**：将 [`repos.json`](https://store.000.moe/hbas/repos.json) 放至 SD 卡 `/switch/appstore/.get/repos.json`，或在现有配置中加入上述仓库地址。
@@ -48,6 +49,7 @@
 - **Android**：安装 APK → 点击右上角菜单导入游戏（或选择目录条目）→ 开始游戏。可在设置中切换应用专用目录或共享目录（`内部存储 → AliceHub`）。
 - **iOS / iPadOS**：使用 SideStore、AltStore 或 Sideloadly 签名侧载 IPA → 通过 **导入游戏** 或「文件」App 复制到 `AliceHub → Games` 即可启动。
 - **Nintendo Switch**：将 `AliceHub.nro`、`system3.nro`、`xsystem35.nro`、`xsystem4.nro` 一并放入 `/switch/`，以应用模式打开 **AliceHub**，按 **Y** 进入设置导入本地游戏，或手动放至 `/switch/alicehub/<system3|xsystem35|xsystem4>/games/<游戏>/`。游戏中按 **L + R**（横握 Joy-Con 为 **SL + SR**）打开局内菜单。
+- **Windows**：解压 `AliceHub-*-windows-x64.zip` 后运行 `AliceHub.exe`。游戏、存档与设置默认保存在同目录的 `AliceHub-data`（便携模式；删除该文件夹则改用 `%APPDATA%\AliceHub`，也可用环境变量 `ALICEHUB_DATA_DIR` 指定）。游戏中按 **F1** 或手柄 **LB + RB** 打开局内菜单。
 - **Linux（含 Steam Deck）**：下载 `AliceHub-*.AppImage` 后执行 `chmod +x AliceHub-*.AppImage && ./AliceHub-*.AppImage` 即可运行。数据与游戏目录默认位于 `~/.local/share/AliceHub`（可通过环境变量 `ALICEHUB_DATA_DIR` 自定义）。游戏中按 **F1** 或手柄 **LB + RB** 打开局内菜单。
 
 > 各端**在线下载**功能默认关闭，可在设置中阅读并同意使用条款后开启。
@@ -86,6 +88,16 @@ export PATH="$DEVKITPRO/portlibs/switch/bin:$DEVKITPRO/devkitA64/bin:$DEVKITPRO/
 aarch64-none-elf-cmake -G Ninja -S cmake/switch -B build-switch -DCMAKE_BUILD_TYPE=Release
 cmake --build build-switch --parallel 2
 # 输出：build-switch/artifacts/*.nro
+```
+
+### Windows（x64 便携版 zip）
+
+需要 [MSYS2](https://www.msys2.org/)，在 **UCRT64** 终端中于仓库根目录执行（CI 使用 `windows-latest` + MSYS2 UCRT64）：
+
+```bash
+cmake/windows/build-windows.sh --install-deps   # 首次：安装工具链与依赖库
+cmake/windows/build-windows.sh                  # 构建并打包
+# 输出：build-windows/AliceHub/（便携目录）与 AliceHub-windows-x64.zip
 ```
 
 ### Linux AppImage

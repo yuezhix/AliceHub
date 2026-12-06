@@ -60,7 +60,14 @@ if(ALICEHUB_LINUX)
     message(WARNING "libsndfile headers do not declare SF_FORMAT_OPUS; Opus audio may be unavailable")
   endif()
 
-  pkg_check_modules(LINUX_GLES REQUIRED IMPORTED_TARGET glesv2)
+  if(WIN32)
+    # Windows has no system OpenGL ES; use desktop OpenGL 3.x through GLEW
+    # (the upstream xsystem4 desktop renderer path).
+    find_package(GLEW REQUIRED)
+    find_package(OpenGL REQUIRED)
+  else()
+    pkg_check_modules(LINUX_GLES REQUIRED IMPORTED_TARGET glesv2)
+  endif()
   find_package(PNG REQUIRED)
   find_package(ZLIB REQUIRED)
   find_package(Threads REQUIRED)
@@ -142,16 +149,20 @@ elseif(ALICEHUB_LINUX)
     ../cmake/switch/hub/runtime_menu_system4.c
     ../cmake/switch/hub/controller_profile.c
     ../cmake/switch/hub/controller_runtime.c
-    ../cmake/switch/hub/model.c
-    ../cmake/switch/hub/platform_linux.c)
+    ../cmake/switch/hub/model.c)
+  if(WIN32)
+    target_sources(xsystem4 PRIVATE ../cmake/switch/hub/platform_windows.c)
+  else()
+    target_sources(xsystem4 PRIVATE ../cmake/switch/hub/platform_linux.c)
+  endif()
 else()
   add_library(xsystem4 SHARED)
 endif()
 
-target_compile_definitions(xsystem4 PRIVATE
-  _DEFAULT_SOURCE
-  USE_GLES
-  )
+target_compile_definitions(xsystem4 PRIVATE _DEFAULT_SOURCE)
+if(NOT (ALICEHUB_LINUX AND WIN32))
+  target_compile_definitions(xsystem4 PRIVATE USE_GLES)
+endif()
 
 target_include_directories(xsystem4 PRIVATE include)
 
@@ -371,6 +382,8 @@ elseif(NINTENDO_SWITCH)
   find_package(PkgConfig REQUIRED)
   pkg_check_modules(SWITCH_GLES REQUIRED IMPORTED_TARGET glesv2)
   target_link_libraries(xsystem4 PRIVATE PkgConfig::SWITCH_GLES EGL glapi drm_nouveau stdc++)
+elseif(ALICEHUB_LINUX AND WIN32)
+  target_link_libraries(xsystem4 PRIVATE GLEW::GLEW OpenGL::GL PNG::PNG Threads::Threads)
 elseif(ALICEHUB_LINUX)
   target_link_libraries(xsystem4 PRIVATE PkgConfig::LINUX_GLES PNG::PNG Threads::Threads ${CMAKE_DL_LIBS})
   install(DIRECTORY fonts shaders DESTINATION share/alicehub/xsystem4)

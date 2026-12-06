@@ -11,9 +11,11 @@ def generate(root):
     kotlin = src / "java/io/github/kichikuou/xsystem4"
     catalog = (kotlin / "GameCatalog.kt").read_text(encoding="utf-8")
     installer = (kotlin / "OnlineInstaller.kt").read_text(encoding="utf-8")
-    strings = {element.attrib["name"]: "".join(element.itertext())
-               for element in ET.parse(src / "res/values/strings.xml").getroot()
-               if element.tag == "string"}
+    def load(path):
+        return {element.attrib["name"]: "".join(element.itertext())
+                for element in ET.parse(path).getroot() if element.tag == "string"}
+    strings = load(src / "res/values/strings.xml")
+    strings_zh = load(src / "res/values-zh/strings.xml")
     urls = dict(re.findall(r'const val (\w+) = "https://alicehub\.000\.moe/([a-z0-9_-]+)"',
                            installer))
     descriptors = {}
@@ -22,7 +24,8 @@ def generate(root):
             continue
         title = re.search(r"title = stringResolver\(R.string\.(\w+)\)", body)[1]
         url = re.search(r"onlineBaseCdnUrl = OnlineInstaller\.(\w+)", body)[1]
-        descriptors[key] = urls[url], strings[title].replace(r"\'", "'")
+        descriptors[key] = (urls[url], strings[title].replace(r"\'", "'"),
+                            strings_zh.get(title, strings[title]).replace(r"\'", "'"))
 
     order = catalog.split("private val BUILT_IN_SELECT_ORDER: List<String> = listOf(", 1)[1]
     order = re.findall(r"ID_\w+", order.split(")", 1)[0])
@@ -30,7 +33,7 @@ def generate(root):
     games = [descriptors[key] for key in order if key in descriptors]
     assert len({game[0] for game in games}) == len(games)
     quote = lambda s: json.dumps(s, ensure_ascii=False)
-    rows = [f"    {{{quote(slug)}, {quote(title)}}}," for slug, title in games]
+    rows = [f"    {{{quote(slug)}, {quote(title)}, {quote(title_zh)}}}," for slug, title, title_zh in games]
     return "static const OnlineGame online_games[] = {\n" + "\n".join(rows) + "\n};\n"
 
 

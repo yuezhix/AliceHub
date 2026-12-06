@@ -30,6 +30,7 @@ Download from the [website](https://alice.000.moe/), [latest release](https://gi
 | **iOS / iPadOS** | iOS 15+ · `arm64` | `*.ipa` (unsigned; sign & sideload) | [SideStore / AltStore](https://store.000.moe/#sidestore): `https://store.000.moe/altstore/source.json` |
 | **Nintendo Switch** | Homebrew (app mode recommended) | `*.zip` (extract 4 NROs to `/switch/`) | [HBAS](https://store.000.moe/#hbas): `https://store.000.moe/hbas` ([`repos.json`](https://store.000.moe/hbas/repos.json)) |
 | **Linux** | Ubuntu 22.04+ / Debian 12+ / Arch / Fedora / Steam Deck · `x86_64` (glibc 2.35+) | `*.AppImage` (portable single-file) | [GitHub Releases](https://github.com/TomorrowX6/AliceHub/releases/latest) / [store.000.moe](https://store.000.moe/#linux) |
+| **Windows** | Windows 10 1903+ / 11 · `x64` · OpenGL 3.1 | `*.zip` (portable; run `AliceHub.exe`) | [Actions → Build](https://github.com/TomorrowX6/AliceHub/actions/workflows/build.yml) (`AliceHub-windows-x64`) |
 
 - **F-Droid SHA-256 fingerprint**: `48620D9F64F02B26196550D138B7014D24B3C22C2C2DC168F0838ACC454ACDFA`
 - **Switch HBAS**: Place [`repos.json`](https://store.000.moe/hbas/repos.json) at `/switch/appstore/.get/repos.json` on your SD card, or add the repo URL to your existing file.
@@ -85,6 +86,16 @@ export PATH="$DEVKITPRO/portlibs/switch/bin:$DEVKITPRO/devkitA64/bin:$DEVKITPRO/
 aarch64-none-elf-cmake -G Ninja -S cmake/switch -B build-switch -DCMAKE_BUILD_TYPE=Release
 cmake --build build-switch --parallel 2
 # Output: build-switch/artifacts/*.nro
+```
+
+### Windows (x64 portable zip)
+
+Requires [MSYS2](https://www.msys2.org/). From the repository root in a **UCRT64** shell (CI uses `windows-latest` + MSYS2 UCRT64):
+
+```bash
+cmake/windows/build-windows.sh --install-deps   # first time: toolchain and libraries
+cmake/windows/build-windows.sh                  # build and package
+# Output: build-windows/AliceHub/ (portable folder) and AliceHub-windows-x64.zip
 ```
 
 ### Linux AppImage

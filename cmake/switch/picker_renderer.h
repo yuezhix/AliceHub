@@ -53,7 +53,7 @@ typedef struct {
 
 enum {
     INK = 0xECEEF4, MUTED = 0xA4AAB8, PRIMARY = 0xA9B6FF,
-    ON_PRIMARY = 0x0F1A5C, SURFACE = 0x181B21, VARIANT = 0x242832,
+    ON_PRIMARY = 0x0F1A5C, SURFACE = 0x181B21, SURFACE_VARIANT = 0x242832,
     CHIP = 0x2B3568, OUTLINE = 0x383F4F, WARN = 0xFFCB6B,
 };
 
@@ -185,6 +185,25 @@ static inline bool picker_load_fonts(Picker *picker)
     if (FT_Init_FreeType(&picker->library))
         return false;
 #ifdef ALICEHUB_LINUX
+#ifdef ALICEHUB_WINDOWS
+    /* Prefer the system Simplified Chinese UI fonts on Windows. */
+    const char *windir = getenv("WINDIR");
+    if (!windir || !*windir)
+        windir = "C:\\Windows";
+    static const char *const windows_fonts[] = {"msyh.ttc", "msyh.ttf", "simhei.ttf", "simsun.ttc"};
+#ifdef PICKER_PREFERRED_FONT
+    {
+        char preferred[HUB_PATH_SIZE];
+        if (PICKER_PREFERRED_FONT(preferred))
+            picker_add_font_file(picker, preferred);
+    }
+#endif
+    for (size_t i = 0; i < sizeof(windows_fonts) / sizeof(*windows_fonts) && picker->face_count == 0; ++i) {
+        char path[HUB_PATH_SIZE];
+        snprintf(path, sizeof(path), "%s\\Fonts\\%s", windir, windows_fonts[i]);
+        picker_add_font_file(picker, path);
+    }
+#endif
     static const char *const bundled_rels[] = {
         "fonts/VL-Gothic-Regular.ttf",
         "fonts/HanaMinA.ttf",
@@ -525,6 +544,9 @@ static inline void picker_present(Picker *picker)
 static inline void picker_label(Picker *picker, int x, int baseline, int right, int size, unsigned color, const char *text)
 {
     picker_font_size(picker, size);
+#ifdef PICKER_TRANSLATE
+    text = PICKER_TRANSLATE(text);
+#endif
     picker_text(picker, x, baseline, right, color, text);
 }
 
@@ -595,7 +617,7 @@ static inline void picker_placeholder(Picker *picker, int x, int y, const char *
 
 static inline void picker_hint(Picker *picker, int x, const char *key, const char *label, bool accent)
 {
-    picker_panel(picker, x, 652, 34, 34, 17, accent ? PRIMARY : VARIANT);
+    picker_panel(picker, x, 652, 34, 34, 17, accent ? PRIMARY : SURFACE_VARIANT);
     picker_label(picker, x + 10, 676, x + 32, 18, accent ? ON_PRIMARY : INK, key);
     picker_label(picker, x + 44, 676, x + 240, 21, INK, label);
 }

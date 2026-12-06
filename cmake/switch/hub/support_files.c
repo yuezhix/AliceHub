@@ -131,7 +131,9 @@ bool hub_support_record_error(const char *root, const HubGame *game, const char 
     if (!error[0] || (unsigned)game->engine >= HUB_ENGINE_COUNT)
         return false;
     char text[2048];
-#ifdef ALICEHUB_LINUX
+#ifdef ALICEHUB_WINDOWS
+    const char *platform = "Windows";
+#elif defined(ALICEHUB_LINUX)
     const char *platform = "Linux";
 #else
     const char *platform = "Nintendo Switch";

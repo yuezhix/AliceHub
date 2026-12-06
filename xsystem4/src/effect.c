@@ -327,6 +327,29 @@ static void ensure_effect_reset_registered(void)
 	}
 }
 
+#ifdef ALICEHUB_WINDOWS
+/* Windows GL drivers can take a noticeable moment to compile a shader the
+ * first time it is used, which shows up as a hitch on the first transition
+ * that needs it (e.g. returning to the title after a scene replay). Compile
+ * the remaining effect shaders a few frames apart while nothing is fading. */
+void effect_warmup_step(void)
+{
+	static int next = 1;
+	static unsigned frames;
+	if (next >= NR_EFFECTS || effect.on || (++frames % 3) != 0)
+		return;
+	for (; next < NR_EFFECTS; next++) {
+		struct effect_shader *s = effect_shaders[next];
+		if (s && !s->s.program) {
+			ensure_effect_reset_registered();
+			load_effect_shader(s);
+			next++;
+			return;
+		}
+	}
+}
+#endif
+
 void effect_update_texture(int type, Texture *dst, Texture *old, Texture *new, float rate)
 {
 	if (type <= 0 || type >= NR_EFFECTS) {

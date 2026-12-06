@@ -9,6 +9,9 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 #define TASK_ID "local-import.copy"
 
@@ -30,7 +33,10 @@ static struct {
 
 static bool at_fs_root(const char *dir)
 {
-#ifdef ALICEHUB_LINUX
+#ifdef _WIN32
+    /* "" is the virtual "This PC" level that lists the drives. */
+    return !dir[0];
+#elif defined(ALICEHUB_LINUX)
     return !strcmp(dir, "/");
 #else
     return !strcmp(dir, "sdmc:/");
@@ -52,9 +58,42 @@ static int file_order(const void *a, const void *b)
     return x->folder == y->folder ? strcasecmp(x->name, y->name) : x->folder ? -1 : 1;
 }
 
+#ifdef _WIN32
+static bool read_drives(void)
+{
+    wchar_t drives[512];
+    DWORD len = GetLogicalDriveStringsW(sizeof(drives) / sizeof(*drives) - 1, drives);
+    if (!len || len >= sizeof(drives) / sizeof(*drives))
+        return false;
+    size_t capacity = 26;
+    screen.files = calloc(capacity, sizeof(*screen.files));
+    if (!screen.files)
+        return false;
+    for (const wchar_t *d = drives; *d && screen.count < capacity; d += wcslen(d) + 1) {
+        if (!((d[0] >= L'A' && d[0] <= L'Z') || (d[0] >= L'a' && d[0] <= L'z')) || d[1] != L':')
+            continue;
+        UINT type = GetDriveTypeW(d);
+        if (type == DRIVE_NO_ROOT_DIR || type == DRIVE_UNKNOWN)
+            continue;
+        char *name = malloc(3);
+        if (!name)
+            return false;
+        name[0] = (char)d[0];
+        name[1] = ':';
+        name[2] = '\0';
+        screen.files[screen.count++] = (FileItem){name, true};
+    }
+    return true;
+}
+#endif
+
 static bool read_files(void)
 {
     clear_files();
+#ifdef _WIN32
+    if (!screen.dir[0])
+        return read_drives();
+#endif
     DIR *d = opendir(screen.dir);
     if (!d) return false;
     size_t capacity = 0;
@@ -220,7 +259,11 @@ static void draw(HubApp *app, size_t *focus, const HubGame *unused)
         }
     }
     if (!screen.running) {
+#ifdef _WIN32
+        hub_heading(app, "Import local game", screen.dir[0] ? screen.dir : "This PC");
+#else
         hub_heading(app, "Import local game", screen.dir);
+#endif
         hub_list(app, screen.count ? screen.count : 1, *focus, file_item, NULL);
         hub_hints_extra(app, screen.count ? (screen.files[*focus].folder ? "Open" : "Import") : NULL,
                         "Back", !at_fs_root(screen.dir) ? "Import folder" : NULL, NULL, screen.count > 5);
@@ -258,7 +301,16 @@ static bool input(HubApp *app, size_t *focus, const HubGame *unused, HubInput ev
         }
         char *slash = strrchr(screen.dir, '/');
         *focus = 0;
-#ifdef ALICEHUB_LINUX
+#ifdef _WIN32
+        if (slash && slash == screen.dir + 2 && screen.dir[1] == ':' && !slash[1])
+            screen.dir[0] = '\0'; /* "C:/" -> drive list */
+        else if (slash == screen.dir + 2 && screen.dir[1] == ':')
+            slash[1] = 0;          /* "C:/Games" -> "C:/" */
+        else if (slash)
+            *slash = 0;
+        else
+            screen.dir[0] = '\0';
+#elif defined(ALICEHUB_LINUX)
         if (slash == screen.dir)
             slash[1] = 0;
         else if (slash)
@@ -277,6 +329,14 @@ static bool input(HubApp *app, size_t *focus, const HubGame *unused, HubInput ev
     if (event == HUB_CONFIRM && *focus < screen.count) {
         const FileItem *item = &screen.files[*focus];
         char path[HUB_PATH_SIZE];
+#ifdef _WIN32
+        if (!screen.dir[0]) {
+            snprintf(screen.dir, sizeof(screen.dir), "%s/", item->name);
+            *focus = 0;
+            if (!read_files()) hub_dialog(app, "Could not open drive", screen.dir);
+            return true;
+        }
+#endif
         if (!import_path(path, screen.dir, item->name)) {
             hub_dialog(app, "Path is too long", "Move the game to a shorter path.");
         } else if (item->folder) {

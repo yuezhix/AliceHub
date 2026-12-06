@@ -48,6 +48,7 @@
 #include "icon.h"
 #include "modifier.h"
 #include "xsystem4.h"
+#include "effect.h"
 #if defined(ALICEHUB_RUNTIME_MENU) || defined(__SWITCH__)
 #include "hub/runtime_menu_engines.h"
 static Texture *switch_menu_surface;
@@ -958,6 +959,9 @@ GLuint gfx_load_shader_file(const char *path, GLenum type, const char *defines)
 
 void gfx_load_shader(struct shader *dst, const char *vertex_shader_path, const char *fragment_shader_path)
 {
+#ifdef ALICEHUB_WINDOWS
+	Uint64 compile_start_ms = SDL_GetTicks64();
+#endif
 	GLuint program = glCreateProgram();
 	GLuint vertex_shader = gfx_load_shader_file(vertex_shader_path, GL_VERTEX_SHADER, NULL);
 	GLuint fragment_shader = gfx_load_shader_file(fragment_shader_path, GL_FRAGMENT_SHADER, NULL);
@@ -987,6 +991,11 @@ void gfx_load_shader(struct shader *dst, const char *vertex_shader_path, const c
 	dst->vertex_pos = glGetAttribLocation(program, "vertex_pos");
 	dst->vertex_uv = glGetAttribLocation(program, "vertex_uv");
 	dst->prepare = NULL;
+#ifdef ALICEHUB_WINDOWS
+	Uint64 compile_ms = SDL_GetTicks64() - compile_start_ms;
+	if (compile_ms >= 30)
+		NOTICE("Shader %s took %u ms to build", fragment_shader_path, (unsigned)compile_ms);
+#endif
 }
 
 #if defined(USE_GLES) && defined(__linux__)
@@ -1970,6 +1979,16 @@ void gfx_swap(void)
 		glEnable(GL_BLEND);
 	in_gfx_swap = false;
 	frame_presented_for_update_view = false;
+#ifdef ALICEHUB_WINDOWS
+	{
+		static Uint64 last_swap_ms;
+		Uint64 now_ms = SDL_GetTicks64();
+		if (last_swap_ms && now_ms - last_swap_ms > 250)
+			NOTICE("Slow frame: %u ms since the previous frame", (unsigned)(now_ms - last_swap_ms));
+		last_swap_ms = now_ms;
+		effect_warmup_step();
+	}
+#endif
 
 #ifdef __ANDROID__
 	int64_t work_end_ns = android_monotonic_ns();

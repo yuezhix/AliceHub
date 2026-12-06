@@ -251,7 +251,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          brew install cmake ninja pkgconf sdl2 sdl2_mixer freetype libpng jpeg-turbo \
+          brew install cmake ninja pkgconf bison flex sdl2 sdl2_mixer freetype libpng jpeg-turbo \
             libarchive libffi libsndfile glew cglm webp dylibbundler
           python3 -m pip install --break-system-packages pillow
 
@@ -267,6 +267,8 @@ jobs:
             APP_VER="${SHORT_SHA}"
           fi
           export PKG_CONFIG_PATH="$(brew --prefix libffi)/lib/pkgconfig:$(brew --prefix libarchive)/lib/pkgconfig"
+          # libsys4's grammar needs Bison 3; macOS ships 2.3.
+          export PATH="$(brew --prefix bison)/bin:$(brew --prefix flex)/bin:$PATH"
           # Homebrew's bottles target this macOS release, so the app does too.
           cmake -G Ninja -S cmake/macos -B build-macos \
             -DCMAKE_BUILD_TYPE=Release \

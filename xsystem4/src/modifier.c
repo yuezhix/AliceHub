@@ -9417,6 +9417,7 @@ static void vm_r02_populate_live_state_json(cJSON *root)
 }
 
 #include "modifier_extra.inc"
+#include "modifier_cgunlock.inc"
 
 static char *vm_build_live_state_json(int lock_mask)
 {
@@ -9714,6 +9715,10 @@ void modifier_on_frame(void)
 			pthread_mutex_unlock(&g_mod_mutex);
 			if (!pending)
 				break;
+			if (cgu_try_action(pending)) {
+				free(pending);
+				continue;
+			}
 			if (game_dohnadohna) {
 				vm_execute_dohna_action(pending);
 				action_applied = true;
@@ -9902,6 +9907,10 @@ void modifier_on_frame(void)
 		pthread_mutex_unlock(&g_mod_mutex);
 		if (!pending)
 			break;
+		if (cgu_try_action(pending)) {
+			free(pending);
+			continue;
+		}
 		vm_execute_pending_action(pending);
 		free(pending);
 		did_streamer_sync = true;
@@ -10130,6 +10139,14 @@ const char *modifier_api_current_game(void)
 	if (game_rance8) return "rance08";
 	if (game_rance9) return "rance09";
 	return ex_current_game_id();
+}
+
+bool modifier_api_cg_unlock_available(void)
+{
+	pthread_mutex_lock(&g_mod_mutex);
+	bool ready = g_vm_ready_cached;
+	pthread_mutex_unlock(&g_mod_mutex);
+	return ready && cgu_available();
 }
 
 char *modifier_api_get_live_state_json(void)

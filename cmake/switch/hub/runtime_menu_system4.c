@@ -8,7 +8,7 @@
 #include "modifier_api.h"
 #include "savedata.h"
 
-enum { CTRL_SKIP, FONT_SCALE, SCROLLBAR_SCALE, RESTART_GAME, LOCK_BASE = 100, ACTION_BASE = 200 };
+enum { CTRL_SKIP, FONT_SCALE, SCROLLBAR_SCALE, RESTART_GAME, CG_UNLOCK, GALLERY_ALL, LOCK_BASE = 100, ACTION_BASE = 200 };
 enum { STREAMER_BIT = 11 };
 
 typedef struct {
@@ -271,7 +271,20 @@ static size_t options(void *context, bool modifiers, SwitchMenuRow *rows)
         snprintf(rows[2].value, sizeof(rows[2].value), "%d%%", modifier_api_get_scrollbar_scale());
         rows[3] = (SwitchMenuRow){.label = "Restart game", .action = RESTART_GAME, .confirm = true, .close_after = true};
         SDL_strlcpy(rows[3].value, "Reset", sizeof(rows[3].value));
-        return 4;
+        size_t count = 4;
+#ifdef ALICEHUB_DESKTOP_UI
+        if (modifier_api_cg_unlock_available()) {
+            rows[count] = (SwitchMenuRow){.label = "Unlock all CG & replays", .action = CG_UNLOCK, .confirm = true};
+            SDL_strlcpy(rows[count].value, "Run", sizeof(rows[count].value));
+            ++count;
+        }
+        if (modifier_api_gallery_override_available()) {
+            rows[count] = (SwitchMenuRow){.label = "Gallery: show all CG & replays", .action = GALLERY_ALL, .adjustable = true};
+            SDL_strlcpy(rows[count].value, modifier_api_get_gallery_override() ? "On" : "Off", sizeof(rows[count].value));
+            ++count;
+        }
+#endif
+        return count;
     }
     const LiveLocks *locks = current_locks();
     if (!locks)
@@ -315,6 +328,18 @@ static void activate(void *context, int action, int direction, char *status)
         modifier_api_set_ctrl_skip(!modifier_api_get_ctrl_skip());
     } else if (action == RESTART_GAME) {
         modifier_api_restart_game();
+#ifdef ALICEHUB_DESKTOP_UI
+    } else if (action == CG_UNLOCK) {
+        modifier_api_apply_live_action("{\"unlockAllCg\":true}");
+        snprintf(status, SWITCH_MENU_STATUS, "Queued: resume game to unlock and save all CG & replays.");
+    } else if (action == GALLERY_ALL) {
+        bool on = !modifier_api_get_gallery_override();
+        if (!modifier_api_set_gallery_override(on))
+            snprintf(status, SWITCH_MENU_STATUS, "Couldn't write to the save folder.");
+        else
+            snprintf(status, SWITCH_MENU_STATUS, on ? "Gallery shows everything. Reopen the gallery screen to see it."
+                                                    : "Gallery is back to your real progress.");
+#endif
     } else if (action == FONT_SCALE || action == SCROLLBAR_SCALE) {
         int font = modifier_api_get_font_scale(), scrollbar = modifier_api_get_scrollbar_scale();
         if (action == FONT_SCALE)

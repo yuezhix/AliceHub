@@ -58,7 +58,7 @@ target_compile_definitions(AliceHub_save_codec PRIVATE
   atomic_save_commit=hub_codec_atomic_save_commit
   atomic_save_abort=hub_codec_atomic_save_abort)
 target_link_libraries(AliceHub_save_codec PRIVATE ZLIB::ZLIB)
-target_sources(AliceHub PRIVATE save_manager.c save_store.c)
+target_sources(AliceHub PRIVATE save_manager.c save_store.c fullcg.c)
 target_compile_options(AliceHub PRIVATE -ffunction-sections -fdata-sections)
 target_link_options(AliceHub PRIVATE -Wl,--gc-sections)
 target_link_libraries(AliceHub PRIVATE AliceHub_save_codec)

@@ -1644,7 +1644,8 @@ static void window_state_save(HubApp *app)
 }
 
 /* Headless UI snapshot used by CI and local checks:
- * ALICEHUB_UI_SNAPSHOT=out.bmp [ALICEHUB_UI_SNAPSHOT_PAGE=0..3] [ALICEHUB_UI_SNAPSHOT_MOUSE=x,y] */
+ * ALICEHUB_UI_SNAPSHOT=out.bmp [ALICEHUB_UI_SNAPSHOT_PAGE=0..3] [ALICEHUB_UI_SNAPSHOT_MOUSE=x,y]
+ * [ALICEHUB_UI_SNAPSHOT_SCREEN=<screen id>, opened for the first library game] */
 static bool ui_snapshot(HubApp *app)
 {
     const char *out = getenv("ALICEHUB_UI_SNAPSHOT");
@@ -1653,6 +1654,11 @@ static bool ui_snapshot(HubApp *app)
     const char *page = getenv("ALICEHUB_UI_SNAPSHOT_PAGE");
     if (page && *page)
         nav_to(app, atoi(page));
+    const char *screen = getenv("ALICEHUB_UI_SNAPSHOT_SCREEN");
+    if (screen && *screen) {
+        const HubLibrary *library = hub_library(app);
+        hub_push(app, screen, library->count ? &library->games[0] : NULL);
+    }
     *app->dialog_title = 0;
     app->toast_frames = 0;
     draw_frame_contents(app);

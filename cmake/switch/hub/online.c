@@ -492,7 +492,7 @@ static bool catalog_input(HubApp *app, size_t *focus, const HubGame *unused, Hub
     return hub_move_focus(focus, view.count, 1, 5, input);
 }
 
-typedef struct { HubItem rows[5]; size_t count; } Detail;
+typedef struct { HubItem rows[6]; size_t count; } Detail;
 
 static HubItem detail_item(const void *data, size_t i)
 {
@@ -504,10 +504,23 @@ static void size_text(char text[32], uint64_t bytes)
     snprintf(text, 32, "%.1f MiB", bytes / 1048576.0);
 }
 
+#ifdef ALICEHUB_DESKTOP_UI
+/* Installed games get a "Full-CG save" row (6th) on the desktop UI. */
+static size_t detail_rows(void)
+{
+    return preview.ready && preview.okay && preview.plan.installed ? 6 : 5;
+}
+#endif
+
 static void detail_draw(HubApp *app, size_t *focus, const HubGame *unused)
 {
-    (void)focus;
     (void)unused;
+#ifdef ALICEHUB_DESKTOP_UI
+    if (*focus >= detail_rows())
+        *focus = 0;
+#else
+    (void)focus;
+#endif
     collect(app);
     const OnlinePlan *plan = &preview.plan;
     hub_heading(app, game_title(preview.game), preview.ready && preview.okay ? plan->game.name : "Online manifest");
@@ -529,7 +542,18 @@ static void detail_draw(HubApp *app, size_t *focus, const HubGame *unused)
             {plan->archives ? "Staged files (plus archive expansion)" : "Staged files", stage_space},
             {"Free SD space (old install stays until commit)", sd}
         }, .count = 5};
-        hub_list(app, detail.count, 0, detail_item, &detail);
+        size_t row = 0;
+#ifdef ALICEHUB_DESKTOP_UI
+        if (plan->installed)
+            detail.rows[detail.count++] = (HubItem){"Full-CG save", "Search & install  >"};
+        row = *focus;
+        if (row == 5) {
+            hub_list(app, detail.count, row, detail_item, &detail);
+            hub_hints(app, "Open", "Back", "Tasks");
+            return;
+        }
+#endif
+        hub_list(app, detail.count, row, detail_item, &detail);
         hub_hints(app, plan->conflict ? NULL : plan->installed ? "Review update" : "Review install",
                   "Back", "Tasks");
     }
@@ -544,6 +568,15 @@ static bool detail_input(HubApp *app, size_t *focus, const HubGame *unused, HubI
         hub_push(app, "online.tasks", NULL);
         return true;
     }
+#ifdef ALICEHUB_DESKTOP_UI
+    if (input == HUB_UP || input == HUB_DOWN)
+        return hub_move_focus(focus, detail_rows(), 1, 6, input);
+    if (input == HUB_CONFIRM && *focus == 5 && detail_rows() == 6) {
+        HubGame game = preview.plan.game;
+        hub_push(app, "fullcg", &game);
+        return true;
+    }
+#endif
     if (input != HUB_CONFIRM || !preview.ready)
         return false;
     if (!preview.okay) {

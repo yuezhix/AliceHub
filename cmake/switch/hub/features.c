@@ -9,12 +9,18 @@ void hub_register_instances(HubApp *);
 void hub_register_controller_profiles(HubApp *app);
 void hub_register_online(HubApp *);
 void hub_register_mods(HubApp *);
+#ifdef ALICEHUB_DESKTOP_UI
+void hub_register_fullcg(HubApp *);
+#endif
 
 void hub_register_features(HubApp *app)
 {
     hub_register_library_screen(app);
     hub_register_details_screen(app);
     hub_register_settings_screen(app);
+#ifdef ALICEHUB_DESKTOP_UI
+    hub_register_fullcg(app);
+#endif
     hub_register_save_manager(app);
     hub_register_save_editor(app);
     hub_register_support(app);

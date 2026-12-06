@@ -224,6 +224,21 @@ static bool confirm_input(HubApp *app, size_t *focus, const HubGame *game, HubIn
     return true;
 }
 
+#ifdef ALICEHUB_DESKTOP_UI
+/* Opens the save manager for a game and asks to confirm one operation; the
+ * manager screen then shows its progress and result. */
+void hub_save_manager_request(HubApp *app, const HubGame *game, HubSaveOp op)
+{
+    if (job.running || op >= HUB_SAVE_OP_COUNT || !hub_push(app, SAVE_SCREEN, game))
+        return;
+    pending = op;
+    if (actions[op].confirmation)
+        hub_push(app, SAVE_CONFIRM, game);
+    else
+        start_work(app, game, op);
+}
+#endif
+
 void hub_register_save_manager(HubApp *app)
 {
     static const HubScreen screen = {SAVE_SCREEN, draw, input};

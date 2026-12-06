@@ -14,6 +14,9 @@
  * along with this program; if not, see <http://gnu.org/licenses/>.
  */
 
+#ifdef ALICEHUB_WINDOWS
+#include <SDL.h>
+#endif
 #include <limits.h>
 #include <math.h>
 #include <stdio.h>
@@ -93,6 +96,21 @@ static struct font *load_bundled_font(const char *rel_path)
 		struct font *font = ft_font_load(path);
 		if (font)
 			return font;
+	}
+#endif
+#ifdef ALICEHUB_WINDOWS
+	{
+		/* Portable Windows package: assets sit in share\alicehub next to the exe. */
+		char *base = SDL_GetBasePath();
+		if (base) {
+			n = snprintf(path, sizeof(path), "%sshare/alicehub/%s", base, rel_path);
+			SDL_free(base);
+			if (n > 0 && (size_t)n < sizeof(path)) {
+				struct font *font = ft_font_load(path);
+				if (font)
+					return font;
+			}
+		}
 	}
 #endif
 	return ft_font_load(rel_path);

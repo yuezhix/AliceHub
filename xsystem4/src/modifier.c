@@ -10146,7 +10146,7 @@ bool modifier_api_cg_unlock_available(void)
 	pthread_mutex_lock(&g_mod_mutex);
 	bool ready = g_vm_ready_cached;
 	pthread_mutex_unlock(&g_mod_mutex);
-	return ready && cgu_plan() != NULL;
+	return ready && cgu_available();
 }
 
 char *modifier_api_get_live_state_json(void)

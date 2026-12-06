@@ -142,6 +142,78 @@ static bool cgu_unlock_all(void)
 	return called > 0;
 }
 
+/*
+ * EV_MEMORY titles (まなな series, 魔女の贖罪, ...): a global EvSaveData holds
+ * anV_Flag[] (one per gallery cell) and anEV_Flag[] (events, read by the
+ * replay menu through GetRecollectionFlag). The game writes them to its
+ * "...SYS.asd" through a no-argument routine.
+ */
+struct cgu_evm {
+	const struct ain *for_ain;
+	int global;
+	int save_fno;
+};
+
+static struct cgu_evm s_evm = { NULL, -1, -1 };
+
+static const struct cgu_evm *cgu_evm(void)
+{
+	if (!ain)
+		return NULL;
+	if (s_evm.for_ain == ain)
+		return s_evm.global >= 0 ? &s_evm : NULL;
+	s_evm = (struct cgu_evm){ ain, -1, -1 };
+	int st = ain_get_struct(ain, "EvSaveData");
+	if (st < 0 || ain_get_function(ain, "EvSaveData@SetCgFlag") < 0)
+		return NULL;
+	int global = cgu_find_global(st);
+	if (global < 0)
+		return NULL;
+	static const char *const savers[] = { "SaveSystemData", "SaveFlag", "SaveSysData", "SaveSystem" };
+	int save = -1;
+	for (size_t i = 0; i < sizeof(savers) / sizeof(*savers) && save < 0; i++) {
+		int fno = ain_get_function(ain, (char *)savers[i]);
+		if (fno >= 0 && ain->functions[fno].nr_args == 0)
+			save = fno;
+	}
+	if (save < 0)
+		return NULL;
+	s_evm.global = global;
+	s_evm.save_fno = save;
+	NOTICE("CG unlock: EV_MEMORY framework (global %d, save %s)", global, ain->functions[save].name);
+	return &s_evm;
+}
+
+static int cgu_fill_ints(struct page *owner, const char *member)
+{
+	struct page *arr = vm_get_field_page(owner, member, NULL);
+	if (!arr || arr->type != ARRAY_PAGE || arr->array.rank != 1)
+		return 0;
+	for (int i = 0; i < arr->nr_vars; i++)
+		arr->values[i].i = 1;
+	return arr->nr_vars;
+}
+
+static bool cgu_evm_unlock(const struct cgu_evm *e)
+{
+	struct page *esd = vm_safe_get_page(global_get(e->global).i);
+	if (!esd || esd->type != STRUCT_PAGE) {
+		WARNING("CG unlock: EvSaveData is not created yet");
+		return false;
+	}
+	int cg = cgu_fill_ints(esd, "anV_Flag");
+	int ev = cgu_fill_ints(esd, "anEV_Flag");
+	NOTICE("CG unlock: set %d CG and %d event flags", cg, ev);
+	if (!cg && !ev)
+		return false;
+	return cgu_call(e->save_fno, -1);
+}
+
+static bool cgu_available(void)
+{
+	return cgu_plan() != NULL || cgu_evm() != NULL;
+}
+
 /* Handles {"unlockAllCg":true} for any game; false if the action is something else. */
 static bool cgu_try_action(const char *json_str)
 {
@@ -152,8 +224,13 @@ static bool cgu_try_action(const char *json_str)
 		return false;
 	cJSON *it = cJSON_GetObjectItem(act, "unlockAllCg");
 	bool mine = cJSON_IsTrue(it) && cJSON_GetArraySize(act) == 1;
-	if (mine)
-		cgu_unlock_all();
+	if (mine) {
+		const struct cgu_evm *e = cgu_evm();
+		if (cgu_plan())
+			cgu_unlock_all();
+		else if (e)
+			cgu_evm_unlock(e);
+	}
 	cJSON_Delete(act);
 	return mine;
 }

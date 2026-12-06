@@ -46,7 +46,8 @@ static bool name_has(const char *name, const char *const *needles, size_t n)
 
 /* Mirrors what the engine can do for this .ain:
  * BUILTIN_MENU    - the game ships its own "set every CG flag" method on a global
- *                   manager (xsystem4/src/modifier_cgunlock.inc runs it from F1);
+ *                   manager, or keeps EV_MEMORY flags in EvSaveData
+ *                   (xsystem4/src/modifier_cgunlock.inc runs either from F1);
  * BUILTIN_GALLERY - its gallery is kept in PassRegister files (AFCGMode.asd,
  *                   ＣＧモード.asd, ...), which the engine can show in full. */
 static Builtin ain_unlock_kind(const char *path)
@@ -64,6 +65,15 @@ static Builtin ain_unlock_kind(const char *path)
              ain_get_function(ain, "tagGlobalDataManager@setAllKaisoFlag") >= 0)) {
             kind = BUILTIN_MENU;
             break;
+        }
+    }
+    if (kind == BUILTIN_NONE && ain_get_struct(ain, "EvSaveData") >= 0 &&
+        ain_get_function(ain, "EvSaveData@SetCgFlag") >= 0) {
+        static const char *const savers[] = {"SaveSystemData", "SaveFlag", "SaveSysData", "SaveSystem"};
+        for (size_t i = 0; i < sizeof(savers) / sizeof(*savers) && kind == BUILTIN_NONE; ++i) {
+            int fno = ain_get_function(ain, (char *)savers[i]);
+            if (fno >= 0 && ain->functions[fno].nr_args == 0)
+                kind = BUILTIN_MENU;
         }
     }
     bool pass_register = false;

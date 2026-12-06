@@ -131,7 +131,7 @@ static HubItem game_item(const void *data, size_t index)
 {
     const HubLibrary *library = data;
     const HubGame *game = &library->games[index];
-    return (HubItem){game->name, hub_engines[game->engine].label};
+    return (HubItem){hub_game_title(game), hub_engines[game->engine].label};
 }
 
 static void draw(HubApp *app, size_t *focus, const HubGame *game)
@@ -165,7 +165,7 @@ static void draw(HubApp *app, size_t *focus, const HubGame *game)
             return;
         }
     }
-    hub_heading(app, "Save manager", game->name);
+    hub_heading(app, "Save manager", hub_game_title(game));
     hub_list(app, HUB_SAVE_OP_COUNT, *focus, action_item, NULL);
     hub_hints(app, "Select", "Back", "SD folder");
 }

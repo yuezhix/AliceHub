@@ -175,7 +175,7 @@ static bool url_append(char *out, size_t cap, const char *text)
 static bool search(const HubGame *game, bool japanese)
 {
     char url[2048] = "https://www.bing.com/search?q=";
-    return url_append(url, sizeof(url), game->name) &&
+    return url_append(url, sizeof(url), japanese ? game->name : hub_game_title(game)) &&
            url_append(url, sizeof(url), japanese ? " 全CG セーブデータ" : " 全CG存档") &&
            hub_open_url(url);
 }
@@ -215,7 +215,7 @@ static void draw(HubApp *app, size_t *focus, const HubGame *game)
     size_t count = row_count(game);
     if (*focus >= count)
         *focus = 0;
-    hub_heading(app, "Full-CG save", game->name);
+    hub_heading(app, "Full-CG save", hub_game_title(game));
     hub_list(app, count, *focus, item, game);
     hub_hints(app, "Open", "Back", NULL);
 }

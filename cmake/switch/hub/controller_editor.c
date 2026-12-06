@@ -60,7 +60,7 @@ static void profile_draw(HubApp *app, size_t *focus, const HubGame *game)
         *focus = FIRST_BINDING;
         scope = controller_profile_load(hub_root(), game, &profile);
     }
-    hub_heading(app, "Controller profile", game ? game->name : "Global controls");
+    hub_heading(app, "Controller profile", game ? hub_game_title(game) : "Global controls");
     hub_list(app, PROFILE_ITEMS, *focus, profile_item, game);
     hub_hints(app, *focus >= FIRST_BINDING && *focus < RESET_PROFILE ? "Remap" : "Select",
               "Back", "Touch layout");
@@ -116,7 +116,7 @@ static void touch_draw(HubApp *app, size_t *focus, const HubGame *game)
         snprintf(positions[i], sizeof(positions[i]), "%s  /  Col %u, Row %u",
                  controller_button_names[button.button], button.column + 1u, button.row + 1u);
     }
-    hub_heading(app, "Touch layout", game ? game->name : "Global controls");
+    hub_heading(app, "Touch layout", game ? hub_game_title(game) : "Global controls");
     hub_list(app, TOUCH_ITEMS, *focus, touch_item, NULL);
     hub_hints(app, *focus == TOGGLE_TOUCH ? "Toggle" : "Edit", "Back", "Reset layout");
 }

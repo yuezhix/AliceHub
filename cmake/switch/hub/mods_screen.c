@@ -288,7 +288,7 @@ static void categories_draw(HubApp *app, size_t *focus, const HubGame *game)
         *focus = 0;
         read_state(game);
     }
-    hub_heading(app, "Mods, translation and patches", game->name);
+    hub_heading(app, "Mods, translation and patches", hub_game_title(game));
     if (categories())
         hub_list(app, categories(), *focus, category_item, NULL);
     else
@@ -401,7 +401,7 @@ static void confirm_draw(HubApp *app, size_t *focus, const HubGame *game)
 {
     (void)focus;
     if (draw_progress(app, true)) return;
-    hub_heading(app, screen.operation == REMOVE ? "Remove overlay?" : "Install overlay?", game->name);
+    hub_heading(app, screen.operation == REMOVE ? "Remove overlay?" : "Install overlay?", hub_game_title(game));
     const char *name = screen.operation == INSTALL ? screen.release.version : kind_label(screen.kind);
     const char *detail = screen.operation == REMOVE ?
         (screen.kind == MODS_UNCENSORED ? "Only the standalone CG patch will be removed."

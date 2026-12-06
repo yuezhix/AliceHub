@@ -25,7 +25,7 @@ static LibraryView library_view(HubApp *app)
         view.count = view.library->count;
     else
         for (size_t i = 0; i < view.library->count; ++i)
-            view.count += hub_game_matches(&view.library->games[i], query);
+            view.count += hub_game_title_matches(&view.library->games[i], query);
     return view;
 }
 
@@ -37,7 +37,7 @@ static const HubGame *game_at(const LibraryView *view, size_t index)
         return &view->library->games[index];
     for (size_t i = 0; i < view->library->count; ++i) {
         const HubGame *game = &view->library->games[i];
-        if (hub_game_matches(game, query) && !index--)
+        if (hub_game_title_matches(game, query) && !index--)
             return game;
     }
     return NULL;
@@ -46,7 +46,7 @@ static const HubGame *game_at(const LibraryView *view, size_t index)
 static HubItem game_item(const void *data, size_t index)
 {
     const HubGame *game = game_at(data, index);
-    return (HubItem){game->name, hub_engines[game->engine].label};
+    return (HubItem){hub_game_title(game), hub_engines[game->engine].label};
 }
 
 static bool game_artwork(const void *data, size_t index, char key[HUB_PATH_SIZE])
@@ -60,7 +60,7 @@ static size_t find_focus(const LibraryView *view, const char *id)
         size_t index = 0;
         for (size_t i = 0; i < view->library->count; ++i) {
             const HubGame *game = &view->library->games[i];
-            if (hub_game_matches(game, query)) {
+            if (hub_game_title_matches(game, query)) {
                 if (!strcmp(game->instance_id, id))
                     return FIRST_GAME + index;
                 ++index;

@@ -1401,10 +1401,39 @@ bool hub_launch_game(HubApp *app, const HubGame *game, char error[160])
     memset(&si, 0, sizeof(si));
     memset(&pi, 0, sizeof(pi));
     si.cb = sizeof(si);
-    BOOL spawned = CreateProcessW(wengine, cmdline, NULL, NULL, FALSE,
+
+    /* Keep the engine's console output in AliceHub-data/logs/<engine>-last.log
+     * (the engines are GUI programs, so it would otherwise be lost). */
+    HANDLE log_handle = INVALID_HANDLE_VALUE;
+    {
+        char log_dir[HUB_PATH_SIZE], log_path[HUB_PATH_SIZE];
+        if ((size_t)snprintf(log_dir, sizeof(log_dir), "%s/logs", hub_root()) < sizeof(log_dir) &&
+            (mkdir(log_dir, 0777) == 0 || errno == EEXIST) &&
+            (size_t)snprintf(log_path, sizeof(log_path), "%s/%s-last.log", log_dir,
+                             hub_engines[game->engine].id) < sizeof(log_path)) {
+            wchar_t *wlog = win_utf8_to_wide(log_path);
+            if (wlog) {
+                SECURITY_ATTRIBUTES sa = {sizeof(sa), NULL, TRUE};
+                log_handle = CreateFileW(wlog, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa,
+                                         CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+                free(wlog);
+            }
+        }
+    }
+    BOOL inherit = FALSE;
+    if (log_handle != INVALID_HANDLE_VALUE) {
+        si.dwFlags |= STARTF_USESTDHANDLES;
+        si.hStdInput = NULL;
+        si.hStdOutput = log_handle;
+        si.hStdError = log_handle;
+        inherit = TRUE;
+    }
+    BOOL spawned = CreateProcessW(wengine, cmdline, NULL, NULL, inherit,
                                   CREATE_UNICODE_ENVIRONMENT, child_env,
                                   (wcwd && is_dir(game_dir)) ? wcwd : NULL, &si, &pi);
     DWORD spawn_err = spawned ? 0 : GetLastError();
+    if (log_handle != INVALID_HANDLE_VALUE)
+        CloseHandle(log_handle);
     free(cmdline);
     free(wengine);
     free(wcwd);

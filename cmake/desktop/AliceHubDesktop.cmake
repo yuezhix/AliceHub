@@ -75,6 +75,15 @@ add_executable(AliceHubDesktop
   "${_desk_web_header}")
 add_dependencies(AliceHubDesktop AliceHub)
 
+# Imported targets the Hub found in its own directory (PNG::PNG, JPEG::JPEG...)
+# are not visible here: find the same packages in this scope.
+get_target_property(_desk_libs AliceHub LINK_LIBRARIES)
+foreach(_lib IN LISTS _desk_libs)
+  if(_lib MATCHES "^([A-Za-z0-9_]+)::" AND NOT TARGET "${_lib}")
+    find_package(${CMAKE_MATCH_1} REQUIRED)
+  endif()
+endforeach()
+
 foreach(_prop INCLUDE_DIRECTORIES COMPILE_DEFINITIONS LINK_LIBRARIES LINK_OPTIONS)
   get_target_property(_val AliceHub ${_prop})
   if(_val)

@@ -42,6 +42,8 @@ bool desktop_window_fullscreen(void);
 /* Family name of the system UI font (the font registered as Microsoft YaHei
  * on Windows, which may have been replaced by the user). Empty if unknown. */
 const char *desktop_ui_font_family(void);
+/* Whether the interface language is Chinese (rpc.c). */
+bool desktop_ui_language_zh(void);
 const char *desktop_platform_id(void); /* "windows", "macos" or "linux" */
 
 /* ---- implemented by shim.c -------------------------------------------- */

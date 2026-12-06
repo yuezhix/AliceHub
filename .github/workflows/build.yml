@@ -236,6 +236,104 @@ jobs:
           path: ios/build/AliceHub-*-ios-unsigned.ipa
           if-no-files-found: error
 
+  macos:
+    name: Build macOS app
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install dependencies
+        run: |
+          brew install cmake ninja pkgconf bison flex sdl2 sdl2_mixer freetype libpng jpeg-turbo \
+            libarchive libffi libsndfile glew cglm webp dylibbundler
+          python3 -m pip install --break-system-packages pillow
+
+      - name: Configure and build
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ] && [ -n "${REF_NAME:-}" ]; then
+            APP_VER="${REF_NAME}"
+          else
+            APP_VER="${SHORT_SHA}"
+          fi
+          export PKG_CONFIG_PATH="$(brew --prefix libffi)/lib/pkgconfig:$(brew --prefix libarchive)/lib/pkgconfig"
+          # libsys4's grammar needs Bison 3; macOS ships 2.3.
+          export PATH="$(brew --prefix bison)/bin:$(brew --prefix flex)/bin:$PATH"
+          # Homebrew's bottles target this macOS release, so the app does too.
+          cmake -G Ninja -S cmake/macos -B build-macos \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
+            -DCMAKE_PREFIX_PATH="$(brew --prefix libarchive)" \
+            -DALICEHUB_APP_VERSION="${APP_VER}"
+          cmake --build build-macos --parallel
+
+      - name: Bundle dylibs and sign ad hoc
+        run: cmake/macos/bundle-dylibs.sh build-macos/AliceHub.app
+
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+          APP=build-macos/AliceHub.app/Contents/MacOS
+          for exe in AliceHub AliceHub-Classic xsystem4 xsystem35 system3; do
+            test -x "$APP/$exe"
+            file "$APP/$exe"
+          done
+          export ALICEHUB_DATA_DIR="$(mktemp -d)"
+          # macOS has no timeout(1): run in the background, stop after 8 s.
+          # Exiting early with an error fails the step; still running passes.
+          run_smoke() {
+            set +e
+            "$@" &
+            local pid=$!
+            for _ in 1 2 3 4 5 6 7 8; do
+              sleep 1
+              kill -0 "$pid" 2>/dev/null || break
+            done
+            if kill -0 "$pid" 2>/dev/null; then
+              kill -9 "$pid" 2>/dev/null
+              wait "$pid" 2>/dev/null
+              set -e
+              return 0
+            fi
+            wait "$pid"
+            local rc=$?
+            set -e
+            if [ "$rc" -ne 0 ]; then
+              echo "::error::Smoke test failed for '$*' (exit ${rc})"
+              exit "$rc"
+            fi
+          }
+          perl -e 'alarm 10; exec @ARGV' "$APP/xsystem4" --version || true
+          run_smoke "$APP/AliceHub-Classic"
+          run_smoke "$APP/AliceHub"
+          ls -la "$ALICEHUB_DATA_DIR"
+
+      - name: Package zip
+        run: |
+          set -euo pipefail
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          cd build-macos
+          ditto -c -k --sequesterRsrc --keepParent AliceHub.app "../AliceHub-${SHORT_SHA}-macos-arm64.zip"
+          cd ..
+          ls -la AliceHub-*-macos-arm64.zip
+
+      - name: Upload macOS app
+        uses: actions/upload-artifact@v4
+        with:
+          name: AliceHub-macos-arm64
+          path: AliceHub-*-macos-arm64.zip
+          if-no-files-found: error
+
   linux:
     name: Build Linux AppImage
     runs-on: ubuntu-latest

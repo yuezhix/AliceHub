@@ -60,9 +60,9 @@ if(ALICEHUB_LINUX)
     message(WARNING "libsndfile headers do not declare SF_FORMAT_OPUS; Opus audio may be unavailable")
   endif()
 
-  if(WIN32)
-    # Windows has no system OpenGL ES; use desktop OpenGL 3.x through GLEW
-    # (the upstream xsystem4 desktop renderer path).
+  if(WIN32 OR APPLE)
+    # Windows and macOS have no system OpenGL ES; use desktop OpenGL 3.x
+    # through GLEW (the upstream xsystem4 desktop renderer path).
     find_package(GLEW REQUIRED)
     find_package(OpenGL REQUIRED)
   else()
@@ -160,7 +160,7 @@ else()
 endif()
 
 target_compile_definitions(xsystem4 PRIVATE _DEFAULT_SOURCE)
-if(NOT (ALICEHUB_LINUX AND WIN32))
+if(NOT (ALICEHUB_LINUX AND (WIN32 OR APPLE)))
   target_compile_definitions(xsystem4 PRIVATE USE_GLES)
 endif()
 
@@ -382,7 +382,7 @@ elseif(NINTENDO_SWITCH)
   find_package(PkgConfig REQUIRED)
   pkg_check_modules(SWITCH_GLES REQUIRED IMPORTED_TARGET glesv2)
   target_link_libraries(xsystem4 PRIVATE PkgConfig::SWITCH_GLES EGL glapi drm_nouveau stdc++)
-elseif(ALICEHUB_LINUX AND WIN32)
+elseif(ALICEHUB_LINUX AND (WIN32 OR APPLE))
   target_link_libraries(xsystem4 PRIVATE GLEW::GLEW OpenGL::GL PNG::PNG Threads::Threads)
 elseif(ALICEHUB_LINUX)
   target_link_libraries(xsystem4 PRIVATE PkgConfig::LINUX_GLES PNG::PNG Threads::Threads ${CMAKE_DL_LIBS})
